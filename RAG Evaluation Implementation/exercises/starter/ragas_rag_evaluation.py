@@ -17,7 +17,7 @@ import seaborn as sns
 
 # TODO: Import RAGAS components
 # Hint: You'll need evaluate function and various metrics from ragas
-from ragas import evaluate
+import asyncio
 from ragas.llms import llm_factory
 from ragas.embeddings import OpenAIEmbeddings
 from ragas.metrics.collections import (
@@ -34,7 +34,7 @@ from ragas.metrics.collections import (
 from datasets import Dataset
 # TODO: Add OpenAI import
 import openai
-from openai import OpenAI
+from openai import OpenAI, AsyncOpenAI
 
 
 import os
@@ -65,6 +65,22 @@ def get_client(api_key=OPENAI_API_KEY) -> OpenAI:
     return _client
 
 
+_async_client: Optional[AsyncOpenAI] = None
+
+
+def get_async_client(api_key=OPENAI_API_KEY) -> AsyncOpenAI:
+    """RAGAS collections metrics are async-only, so they need an AsyncOpenAI client."""
+    global _async_client
+    if _async_client is None:
+        if not api_key:
+            raise ValueError("OPENAI_API_KEY is not set")
+        _async_client = AsyncOpenAI(
+            api_key=api_key,
+            base_url="https://openai.vocareum.com/v1" if api_key.startswith("voc") else None
+        )
+    return _async_client
+
+
 METRIC_REGISTRY = {
     "faithfulness": Faithfulness,
     "answer_relevancy": AnswerRelevancy,
@@ -77,6 +93,17 @@ METRIC_REGISTRY = {
 
 # TODO: Define evaluation configurations for different assessment strategies
 # Create configurations focusing on different aspects of RAG performance
+# Maps each metric's ascore() argument to the dataset column that feeds it.
+METRIC_INPUTS = {
+    "faithfulness": {"user_input": "question", "response": "answer", "retrieved_contexts": "contexts"},
+    "answer_relevancy": {"user_input": "question", "response": "answer"},
+    "context_precision": {"user_input": "question", "reference": "ground_truth", "retrieved_contexts": "contexts"},
+    "context_recall": {"user_input": "question", "reference": "ground_truth", "retrieved_contexts": "contexts"},
+    "context_relevance": {"user_input": "question", "retrieved_contexts": "contexts"},
+    "answer_correctness": {"user_input": "question", "response": "answer", "reference": "ground_truth"},
+}
+
+
 EVALUATION_CONFIGS = {
     "comprehensive": {
         # TODO: Add all RAGAS metrics for complete evaluation
@@ -158,7 +185,7 @@ EVALUATION_DATASETS = {
         "description": "Common customer service questions and procedures",
         "test_cases": [
             {
-                "question": "",  # TODO: Add customer support question
+                "question": "How do I reset my password?",  # TODO: Add customer support question
                 "ground_truth": "To reset your password, click on the 'Forgot Password' link on the login page, enter your email address, and follow the instructions sent to your email. The reset link expires after 24 hours for your security.",  # TODO: Add expected answer
                 "contexts": [
                     "Password reset process: Click 'Forgot Password' on the login page, enter your email address, and follow the email instructions. Reset links expire after 24 hours.",
@@ -224,8 +251,9 @@ class RAGSystemEvaluator:
         self.openai_client = get_client(openai_api_key) if openai_api_key else get_client()
 
         # Wire OpenAI into RAGAS via the current factory functions. This allows RAGAS to use the OpenAI LLM and embeddings for evaluation.
-        self.llm = llm_factory("gpt-6-luna", client=self.openai_client)
-        self.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", client=self.openai_client)
+        self.async_client = get_async_client(openai_api_key) if openai_api_key else get_async_client()
+        self.llm = llm_factory("gpt-6-luna", client=self.async_client)
+        self.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", client=self.async_client)
 
         # Instantiate every metric at once, bound to the factories. AnswerRelevancy and AnswerCorrectness need embeddings, 
         # while the others acces it (and maybe ignore it) via **kwargs, so passing it to all is safe.
@@ -293,6 +321,22 @@ class RAGSystemEvaluator:
         return dataset
     
 
+    async def _score_dataset(self, dataset: Dataset, metric_names: List[str]) -> List[Dict]:
+        """Score every row with every metric via the async ascore() API (evaluate() rejects collections metrics)."""
+        async def score_one(name: str, row: Dict):
+            kwargs = {arg: row[col] for arg, col in METRIC_INPUTS[name].items()}
+            try:
+                return (await self.metrics[name].ascore(**kwargs)).value
+            except Exception as e:
+                print(f"⚠️ {name} failed on '{row['question'][:40]}': {e}")
+                return None
+
+        rows = list(dataset)
+        scores = await asyncio.gather(*[score_one(n, r) for r in rows for n in metric_names])
+        it = iter(scores)
+        return [{n: next(it) for n in metric_names} for _ in rows]
+
+
     def evaluate_rag_system(self, dataset: Dataset, config_key: str = "comprehensive") -> Dict:
         """
         Evaluate RAG system using specified RAGAS metrics.
@@ -321,18 +365,13 @@ class RAGSystemEvaluator:
         print(f"    Description: {config['description']}")
         print(f"    Metrics: {config['metrics']}")
 
-        metric_objects = [self.metrics[name] for name in config["metrics"]]
-        
         # TODO: Record start time for performance tracking
         start_time = time.time()
         
         try:
             # TODO: Run RAGAS evaluation
             # Hint: Use evaluate() function with dataset, metrics, and LLM
-            results = evaluate(
-                dataset=dataset,
-                metrics=metric_objects
-            )
+            rows = asyncio.run(self._score_dataset(dataset, config["metrics"]))
             
             # TODO: Calculate evaluation time
             evaluation_time = time.time() - start_time
@@ -349,13 +388,9 @@ class RAGSystemEvaluator:
             
             # TODO: Extract and format metric scores
             for name in config["metrics"]:
-                key = self.metrics[name].name
-                values = []
-                for row in results.scores:
-                    if key in row and row[key] is not None:
-                        values.append(getattr(row[key], "value", row[key]))
+                values = [row[name] for row in rows if row.get(name) is not None]
                 if values:
-                    formatted_results["metrics"][name] = round(np.mean(values), 4)
+                    formatted_results["metrics"][name] = round(float(np.mean(values)), 4)
 
             # TODO: Calculate overall score
             scored = list(formatted_results["metrics"].values())
@@ -679,7 +714,7 @@ class RAGSystemEvaluator:
             {self._get_performance_analysis_text(results)}
 
             ## Recommendations
-        """ + "\n".join(f"- {rec}" for rec in self._get_recommendations(results)) + """
+        """ + "\n".join(f"- {rec}" for rec in self._get_recommendations(results)) + f"""
         
             ## Technical Details
             - **Evaluation Framework**: RAGAS
@@ -906,7 +941,7 @@ def run_custom_evaluation(dataset_key: str, rag_responses: List[Dict], config_ke
 
 
 def main():
-    ev = RAGSystemEvaluator()
+    demonstrate_ragas_evaluation()
 
 
 if __name__ == "__main__":
@@ -959,8 +994,8 @@ EXERCISE COMPLETION CHECKLIST:
 ✅ Implement generate_evaluation_report() for automated documentation
 ✅ Create MockRAGSystem with realistic response data
 ✅ Complete demonstrate_ragas_evaluation() with comprehensive testing
-□ Test your implementation with the example usage
-□ Add your own OpenAI API key and test the complete workflow
+✅ Test your implementation with the example usage
+✅ Add your own OpenAI API key and test the complete workflow
 
 BONUS CHALLENGES:
 □ Add custom RAGAS metrics for domain-specific evaluation
