@@ -261,7 +261,8 @@ EVALUATION_DATASETS = {
 }
 
 
-EMBEDDINGS_MODEL = "text-embedding-3-small"
+MODEL_EMBEDDINGS = "text-embedding-3-small"
+MODEL_LLM = "gpt-6-luna"
 
 FILE_REPORT_OUTPUT = "rag_evaluation_report.md"
 
@@ -294,8 +295,8 @@ class RAGSystemEvaluator:
 
         # Wire OpenAI into RAGAS via the current factory functions. This allows RAGAS to use the OpenAI LLM and embeddings for evaluation.
         self.async_client = get_async_client(openai_api_key) if openai_api_key else get_async_client()
-        self.llm = llm_factory("gpt-6-luna", client=self.async_client)
-        self.embeddings = OpenAIEmbeddings(model=EMBEDDINGS_MODEL, client=self.async_client)
+        self.llm = llm_factory(MODEL_LLM, client=self.async_client)
+        self.embeddings = OpenAIEmbeddings(model=MODEL_EMBEDDINGS, client=self.async_client)
 
         # Instantiate every metric at once, bound to the factories. AnswerRelevancy and AnswerCorrectness need embeddings, 
         # while the others acces it (and maybe ignore it) via **kwargs, so passing it to all is safe.
