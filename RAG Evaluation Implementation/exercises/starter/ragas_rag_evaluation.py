@@ -1030,11 +1030,9 @@ def main():
     #     "Technical Documentation Q&A",
     #     "detailed_evaluation_report.md"
     # )
-    print(f"""
-        {'=' * 60}
-            CUSTOM EVALUATION DEMO 
-        {'=' * 60}"""
-    )
+    print("\n" + "=" * 60)
+    print("CUSTOM EVALUATION DEMO")
+    print("=" * 60)
 
     custom_records = [
         {
