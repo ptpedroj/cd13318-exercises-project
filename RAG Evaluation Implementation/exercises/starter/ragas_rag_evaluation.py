@@ -81,68 +81,116 @@ def get_async_client(api_key=OPENAI_API_KEY) -> AsyncOpenAI:
     return _async_client
 
 
+METRIC_ANSWER_CORRECTNESS = "answer_correctness"
+METRIC_ANSWER_RELEVANCY = "answer_relevancy"
+METRIC_CONTEXT_PRECISION = "context_precision"
+METRIC_CONTEXT_RECALL = "context_recall"
+METRIC_CONTEXT_RELEVANCE = "context_relevance"
+METRIC_FAITHFULNESS = "faithfulness"
+
+
 METRIC_REGISTRY = {
-    "faithfulness": Faithfulness,
-    "answer_relevancy": AnswerRelevancy,
-    "context_precision": ContextPrecision,
-    "context_recall": ContextRecall,
-    "context_relevance": ContextRelevance,
-    "answer_correctness": AnswerCorrectness
+    METRIC_FAITHFULNESS: Faithfulness,
+    METRIC_ANSWER_RELEVANCY: AnswerRelevancy,
+    METRIC_CONTEXT_PRECISION: ContextPrecision,
+    METRIC_CONTEXT_RECALL: ContextRecall,
+    METRIC_CONTEXT_RELEVANCE: ContextRelevance,
+    METRIC_ANSWER_CORRECTNESS: AnswerCorrectness
 }
+
+
+ASPECT_REFERENCE = "reference"
+ASPECT_RESPONSE = "response"
+ASPECT_RETRIEVED_CONTEXTS = "retrieved_contexts"
+ASPECT_USER_INPUT = "user_input"
+
+CONFIG_COMPREHENSIVE = "comprehensive"
+CONFIG_RETRIEVAL_FOCUSED = "retrieval_focused"
+CONFIG_GENERATION_FOCUSED = "generation_focused"
+CONFIG_QUICK_EVAL = "quick_eval"
+
+DATASET_TECHNICAL_QA = "technical_qa"
+DATASET_CUSTOMER_SUPPORT = "customer_support"
+
+INPUT_ANSWER = "answer"
+INPUT_CONTEXTS = "contexts"
+INPUT_GROUND_TRUTH = "ground_truth"
+INPUT_QUESTION = "question"
+
+KEY_BEST_OVERALL = "best_overall"
+KEY_CONFIG = "config"
+KEY_CONFIG_USED = "config_used"
+KEY_CONFIGURATIONS = "configurations"
+KEY_DATASET = "dataset"
+KEY_DATASET_SIZE = "dataset_size"
+KEY_DESCRIPTION = "description"
+KEY_DETAILED_SCORES = "detailed_scores"
+KEY_ERROR = "error"
+KEY_EVALUATION_TIME = "evaluation_time"
+KEY_EVALUATION_TIMES = "evaluation_times"
+KEY_GENERATION_TIME = "generation_time"
+KEY_METRICS = "metrics"
+KEY_NAME = "name"
+KEY_OVERALL_SCORE = "overall_score"
+KEY_RETRIEVAL_TIME = "retrieval_time"
+KEY_RESULTS = "results"
+KEY_SCORE_COMPARISON = "score_comparison"
+KEY_SUMMARY = "summary"
+KEY_TEST_CASES = "test_cases"
 
 
 # TODO: Define evaluation configurations for different assessment strategies
 # Create configurations focusing on different aspects of RAG performance
 # Maps each metric's ascore() argument to the dataset column that feeds it.
 METRIC_INPUTS = {
-    "faithfulness": {"user_input": "question", "response": "answer", "retrieved_contexts": "contexts"},
-    "answer_relevancy": {"user_input": "question", "response": "answer"},
-    "context_precision": {"user_input": "question", "reference": "ground_truth", "retrieved_contexts": "contexts"},
-    "context_recall": {"user_input": "question", "reference": "ground_truth", "retrieved_contexts": "contexts"},
-    "context_relevance": {"user_input": "question", "retrieved_contexts": "contexts"},
-    "answer_correctness": {"user_input": "question", "response": "answer", "reference": "ground_truth"},
+    METRIC_FAITHFULNESS: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_RESPONSE: INPUT_ANSWER, ASPECT_RETRIEVED_CONTEXTS: INPUT_CONTEXTS},
+    METRIC_ANSWER_RELEVANCY: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_RESPONSE: INPUT_ANSWER},
+    METRIC_CONTEXT_PRECISION: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_REFERENCE: INPUT_GROUND_TRUTH, ASPECT_RETRIEVED_CONTEXTS: INPUT_CONTEXTS},
+    METRIC_CONTEXT_RECALL: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_REFERENCE: INPUT_GROUND_TRUTH, ASPECT_RETRIEVED_CONTEXTS: INPUT_CONTEXTS},
+    METRIC_CONTEXT_RELEVANCE: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_RETRIEVED_CONTEXTS: INPUT_CONTEXTS},
+    METRIC_ANSWER_CORRECTNESS: {ASPECT_USER_INPUT: INPUT_QUESTION, ASPECT_RESPONSE: INPUT_ANSWER, ASPECT_REFERENCE: INPUT_GROUND_TRUTH},
 }
 
 
 EVALUATION_CONFIGS = {
-    "comprehensive": {
+    CONFIG_COMPREHENSIVE: {
         # TODO: Add all RAGAS metrics for complete evaluation
-        "metrics": [
-            "faithfulness",
-            "answer_relevancy",
-            "context_precision",
-            "context_recall",
-            "context_relevance",
-            "answer_correctness"
+        KEY_METRICS: [
+            METRIC_FAITHFULNESS,
+            METRIC_ANSWER_RELEVANCY,
+            METRIC_CONTEXT_PRECISION,
+            METRIC_CONTEXT_RECALL,
+            METRIC_CONTEXT_RELEVANCE,
+            METRIC_ANSWER_CORRECTNESS
         ],
-        "description": "Complete evaluation covering all aspects of RAG performance"
+        KEY_DESCRIPTION: "Complete evaluation covering all aspects of RAG performance"
     },
-    "retrieval_focused": {
+    CONFIG_RETRIEVAL_FOCUSED: {
         # TODO: Add context-related metrics only
-        "metrics": [
-            "context_precision",
-            "context_recall",
-            "context_relevance"
+        KEY_METRICS: [
+            METRIC_CONTEXT_PRECISION,
+            METRIC_CONTEXT_RECALL,
+            METRIC_CONTEXT_RELEVANCE
         ],
-        "description": "Evaluation focused on retrieval component quality"
+        KEY_DESCRIPTION: "Evaluation focused on retrieval component quality"
     },
-    "generation_focused": {
+    CONFIG_GENERATION_FOCUSED: {
         # TODO: Add answer-related metrics only
-        "metrics": [
-            "faithfulness",
-            "answer_relevancy",
-            "answer_correctness"
+        KEY_METRICS: [
+            METRIC_FAITHFULNESS,
+            METRIC_ANSWER_RELEVANCY,
+            METRIC_ANSWER_CORRECTNESS
         ],
-        "description": "Evaluation focused on generation component quality"
+        KEY_DESCRIPTION: "Evaluation focused on generation component quality"
     },
-    "quick_eval": {
+    CONFIG_QUICK_EVAL: {
         # TODO: Add essential metrics for fast evaluation
-        "metrics": [
-            "faithfulness",
-            "answer_relevancy",
-            "context_precision"
+        KEY_METRICS: [
+            METRIC_FAITHFULNESS,
+            METRIC_ANSWER_RELEVANCY,
+            METRIC_CONTEXT_PRECISION
         ],
-        "description": "Fast evaluation for iterative development"
+        KEY_DESCRIPTION: "Fast evaluation for iterative development"
     }
 }
 
@@ -150,60 +198,60 @@ EVALUATION_CONFIGS = {
 # TODO: Create test datasets for different domains and complexity levels
 # Define realistic evaluation scenarios with questions, ground truth, and contexts
 EVALUATION_DATASETS = {
-    "technical_qa": {
-        "name": "Technical Documentation Q&A",
-        "description": "Questions about technical concepts and implementations",
-        "test_cases": [
+    DATASET_TECHNICAL_QA: {
+        KEY_NAME: "Technical Documentation Q&A",
+        KEY_DESCRIPTION: "Questions about technical concepts and implementations",
+        KEY_TEST_CASES: [
             {
-                "question": "What is ChromaDB and what are its main features?",  # TODO: Add technical question about ChromaDB
-                "ground_truth": "ChromaDB is an open-source vector database designed for AI applications. Its main features include efficient storage and retrieval of high-dimensional vectors, support for multiple embedding functions, both in-memory and persistent storage options, and optimization for semantic search and RAG implementations.",  # TODO: Add expected correct answer
-                "contexts": [
+                INPUT_QUESTION: "What is ChromaDB and what are its main features?",  # TODO: Add technical question about ChromaDB
+                INPUT_GROUND_TRUTH: "ChromaDB is an open-source vector database designed for AI applications. Its main features include efficient storage and retrieval of high-dimensional vectors, support for multiple embedding functions, both in-memory and persistent storage options, and optimization for semantic search and RAG implementations.",  # TODO: Add expected correct answer
+                INPUT_CONTEXTS: [
                     "ChromaDB is an open-source vector database designed for AI applications. It provides efficient storage and retrieval of high-dimensional vectors, making it ideal for semantic search, recommendation systems, and RAG implementations.",
                     "ChromaDB supports multiple embedding functions and offers both in-memory and persistent storage options. It's optimized for AI workloads and provides excellent performance for similarity search operations."
                 ]  # TODO: Add relevant context documents
             },
             {
-                "question": "How does RAG improve upon traditional language model responses?",  # TODO: Add question about RAG systems
-                "ground_truth": "RAG (Retrieval-Augmented Generation) improves upon traditional language model responses by combining external knowledge retrieval with generation. This provides more accurate, up-to-date, and contextually relevant responses which reduce hallucinations and improve factual accuracy.",  # TODO: Add expected answer
-                "contexts": [
+                INPUT_QUESTION: "How does RAG improve upon traditional language model responses?",  # TODO: Add question about RAG systems
+                INPUT_GROUND_TRUTH: "RAG (Retrieval-Augmented Generation) improves upon traditional language model responses by combining external knowledge retrieval with generation. This provides more accurate, up-to-date, and contextually relevant responses which reduce hallucinations and improve factual accuracy.",  # TODO: Add expected answer
+                INPUT_CONTEXTS: [
                     "Retrieval-Augmented Generation (RAG) combines the power of large language models with external knowledge retrieval. By retrieving relevant documents before generation, RAG systems can provide more accurate responses.",
                     "RAG systems reduce hallucinations and improve factual accuracy by grounding generated responses in retrieved context. This makes them more reliable for knowledge-intensive tasks."
                 ]  # TODO: Add relevant contexts
             },
             {
-                "question": "What are vector embeddings and how do they enable semantic search?",  # TODO: Add question about vector embeddings
-                "ground_truth": "Vector embeddings are numerical representations of text that capture semantic meaning. They enable semantic search by converting text into high-dimensional vectors where similar concepts are positioned close together in the vector space, allowing for meaning-based rather than keyword-based search.",  # TODO: Add expected answer
-                "contexts": [
+                INPUT_QUESTION: "What are vector embeddings and how do they enable semantic search?",  # TODO: Add question about vector embeddings
+                INPUT_GROUND_TRUTH: "Vector embeddings are numerical representations of text that capture semantic meaning. They enable semantic search by converting text into high-dimensional vectors where similar concepts are positioned close together in the vector space, allowing for meaning-based rather than keyword-based search.",  # TODO: Add expected answer
+                INPUT_CONTEXTS: [
                     "Vector embeddings are numerical representations of text that capture semantic meaning. Modern embedding models can convert text into high-dimensional vectors where similar concepts are positioned close together in the vector space.",
                     "In vector space, similar concepts are positioned close together, enabling semantic search. This allows for meaning-based retrieval rather than relying solely on keyword matching."
                 ]  # TODO: Add relevant contexts
             }
         ]
     },
-    "customer_support": {
-        "name": "Customer Support FAQ",
-        "description": "Common customer service questions and procedures",
-        "test_cases": [
+    DATASET_CUSTOMER_SUPPORT: {
+        KEY_NAME: "Customer Support FAQ",
+        KEY_DESCRIPTION: "Common customer service questions and procedures",
+        KEY_TEST_CASES: [
             {
-                "question": "How do I reset my password?",  # TODO: Add customer support question
-                "ground_truth": "To reset your password, click on the 'Forgot Password' link on the login page, enter your email address, and follow the instructions sent to your email. The reset link expires after 24 hours for your security.",  # TODO: Add expected answer
-                "contexts": [
+                INPUT_QUESTION: "How do I reset my password?",  # TODO: Add customer support question
+                INPUT_GROUND_TRUTH: "To reset your password, click on the 'Forgot Password' link on the login page, enter your email address, and follow the instructions sent to your email. The reset link expires after 24 hours for your security.",  # TODO: Add expected answer
+                INPUT_CONTEXTS: [
                     "Password reset process: Click 'Forgot Password' on the login page, enter your email address, and follow the email instructions. Reset links expire after 24 hours.",
                     "For security, password reset links are only valid for 24 hours. If expired, you'll need to request a new link."
                 ]  # TODO: Add relevant contexts
             },
             {
-                "question": "What are your business hours?",  # TODO: Add another support question
-                "ground_truth": "Our customer support is available Monday through Friday from 9 AM to 6 PM EST. For urgent technical issues, our emergency support line is available 24/7 for premium customers.",  # TODO: Add expected answer
-                "contexts": [
+                INPUT_QUESTION: "What are your business hours?",  # TODO: Add another support question
+                INPUT_GROUND_TRUTH: "Our customer support is available Monday through Friday from 9 AM to 6 PM EST. For urgent technical issues, our emergency support line is available 24/7 for premium customers.",  # TODO: Add expected answer
+                INPUT_CONTEXTS: [
                     "Customer support hours: Monday to Friday, 9 AM to 6 PM EST. Emergency support is available 24/7 for premium customers.",
                     "Premium customers have access to 24/7 emergency support for urgent technical issues outside regular business hours."
                 ]  # TODO: Add relevant contexts
             },
             {
-                "question": "How can I upgrade my subscription?",  # TODO: Add third support question
-                "ground_truth": "You can upgrade your subscription by logging into your account, navigating to the 'Billing' section and selecting 'Upgrade Plan'. Changes take effect immediately, and you'll be prorated for the current billing period.",  # TODO: Add expected answer
-                "contexts": [
+                INPUT_QUESTION: "How can I upgrade my subscription?",  # TODO: Add third support question
+                INPUT_GROUND_TRUTH: "You can upgrade your subscription by logging into your account, navigating to the 'Billing' section and selecting 'Upgrade Plan'. Changes take effect immediately, and you'll be prorated for the current billing period.",  # TODO: Add expected answer
+                INPUT_CONTEXTS: [
                     "Subscription upgrade process: Log into your account, go to the 'Billing' section, and select 'Upgrade Plan'. Changes are immediate with prorated billing.",
                     "Billing is prorated when upgrading subscriptions, so you only pay for the remaining time in your current billing period."
                 ]  # TODO: Add relevant contexts
@@ -213,13 +261,7 @@ EVALUATION_DATASETS = {
 }
 
 
-DATASET_TECHNICAL_QA = "technical_qa"
-DATASET_CUSTOMER_SUPPORT = "customer_support"
-
-CONFIG_COMPREHENSIVE = "comprehensive"
-CONFIG_RETRIEVAL_FOCUSED = "retrieval_focused"
-CONFIG_GENERATION_FOCUSED = "generation_focused"
-CONFIG_QUICK_EVAL = "quick_eval"
+EMBEDDINGS_MODEL = "text-embedding-3-small"
 
 FILE_REPORT_OUTPUT = "rag_evaluation_report.md"
 
@@ -253,7 +295,7 @@ class RAGSystemEvaluator:
         # Wire OpenAI into RAGAS via the current factory functions. This allows RAGAS to use the OpenAI LLM and embeddings for evaluation.
         self.async_client = get_async_client(openai_api_key) if openai_api_key else get_async_client()
         self.llm = llm_factory("gpt-6-luna", client=self.async_client)
-        self.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", client=self.async_client)
+        self.embeddings = OpenAIEmbeddings(model=EMBEDDINGS_MODEL, client=self.async_client)
 
         # Instantiate every metric at once, bound to the factories. AnswerRelevancy and AnswerCorrectness need embeddings, 
         # while the others acces it (and maybe ignore it) via **kwargs, so passing it to all is safe.
@@ -294,10 +336,10 @@ class RAGSystemEvaluator:
             
         # TODO: Get dataset configuration and test cases
         dataset_config = EVALUATION_DATASETS[dataset_key]
-        test_cases = dataset_config["test_cases"]
+        test_cases = dataset_config[KEY_TEST_CASES]
         
-        print(f"\n📊 Creating evaluation dataset: {dataset_config['name']}")
-        print(f"   Description: {dataset_config['description']}")
+        print(f"\n📊 Creating evaluation dataset: {dataset_config[KEY_NAME]}")
+        print(f"   Description: {dataset_config[KEY_DESCRIPTION]}")
         print(f"   Number of test cases: {len(test_cases)}")
         
         # TODO: Prepare data in RAGAS format
@@ -308,10 +350,10 @@ class RAGSystemEvaluator:
             print(f"⚠️ Warning: Only {n} RAG system responses provided for {len(test_cases)} test cases. Some cases will be skipped.")
 
         evaluation_data = {
-            "question": [case["question"] for case in test_cases[:n]],
-            "contexts": [case["contexts"] for case in test_cases[:n]],
-            "answer": [response["answer"] for response in rag_system_responses[:n]],
-            "ground_truth": [case["ground_truth"] for case in test_cases[:n]]
+            INPUT_QUESTION: [case[INPUT_QUESTION] for case in test_cases[:n]],
+            INPUT_CONTEXTS: [case[INPUT_CONTEXTS] for case in test_cases[:n]],
+            INPUT_ANSWER: [response[INPUT_ANSWER] for response in rag_system_responses[:n]],
+            INPUT_GROUND_TRUTH: [case[INPUT_GROUND_TRUTH] for case in test_cases[:n]]
         }
             
         # TODO: Create and return RAGAS dataset
@@ -328,7 +370,7 @@ class RAGSystemEvaluator:
             try:
                 return (await self.metrics[name].ascore(**kwargs)).value
             except Exception as e:
-                print(f"⚠️ {name} failed on '{row['question'][:40]}': {e}")
+                print(f"⚠️ {name} failed on '{row[INPUT_QUESTION][:40]}': {e}")
                 return None
 
         rows = list(dataset)
@@ -337,7 +379,7 @@ class RAGSystemEvaluator:
         return [{n: next(it) for n in metric_names} for _ in rows]
 
 
-    def evaluate_rag_system(self, dataset: Dataset, config_key: str = "comprehensive") -> Dict:
+    def evaluate_rag_system(self, dataset: Dataset, config_key: str = CONFIG_COMPREHENSIVE) -> Dict:
         """
         Evaluate RAG system using specified RAGAS metrics.
         
@@ -362,8 +404,8 @@ class RAGSystemEvaluator:
         config = EVALUATION_CONFIGS[config_key]
         
         print(f"\n🧪 Evaluating RAG system with {config_key} configuration")
-        print(f"    Description: {config['description']}")
-        print(f"    Metrics: {config['metrics']}")
+        print(f"    Description: {config[KEY_DESCRIPTION]}")
+        print(f"    Metrics: {config[KEY_METRICS]}")
 
         # TODO: Record start time for performance tracking
         start_time = time.time()
@@ -371,47 +413,47 @@ class RAGSystemEvaluator:
         try:
             # TODO: Run RAGAS evaluation
             # Hint: Use evaluate() function with dataset, metrics, and LLM
-            rows = asyncio.run(self._score_dataset(dataset, config["metrics"]))
+            rows = asyncio.run(self._score_dataset(dataset, config[KEY_METRICS]))
             
             # TODO: Calculate evaluation time
             evaluation_time = time.time() - start_time
             
             # TODO: Format results for analysis
             formatted_results = {
-                "config_used": config_key,
-                "evaluation_time": round(evaluation_time, 2),
-                "dataset_size": len(dataset),
-                "metrics": {},
-                "overall_score": 0,
-                "detailed_scores": None
+                KEY_CONFIG_USED: config_key,
+                KEY_EVALUATION_TIME: round(evaluation_time, 2),
+                KEY_DATASET_SIZE: len(dataset),
+                KEY_METRICS: {},
+                KEY_OVERALL_SCORE: 0,
+                KEY_DETAILED_SCORES: None
             }
             
             # TODO: Extract and format metric scores
-            for name in config["metrics"]:
+            for name in config[KEY_METRICS]:
                 values = [row[name] for row in rows if row.get(name) is not None]
                 if values:
-                    formatted_results["metrics"][name] = round(float(np.mean(values)), 4)
+                    formatted_results[KEY_METRICS][name] = round(float(np.mean(values)), 4)
 
             # TODO: Calculate overall score
-            scored = list(formatted_results["metrics"].values())
+            scored = list(formatted_results[KEY_METRICS].values())
             if scored:
-                formatted_results["overall_score"] = round(np.mean(scored), 4)
+                formatted_results[KEY_OVERALL_SCORE] = round(np.mean(scored), 4)
             
             print(f"✅ Evaluation completed successfully")
             print(f"   Evaluation time: {evaluation_time:.2f} seconds")
-            print(f"   Overall score: {formatted_results['overall_score']:.4f}")
+            print(f"   Overall score: {formatted_results[KEY_OVERALL_SCORE]:.4f}")
             
             return formatted_results
             
         except Exception as e:
             print(f"❌ Evaluation failed: {str(e)}")
             return {
-                "config_used": config_key,
-                "evaluation_time": 0,
-                "dataset_size": len(dataset),
-                "metrics": {},
-                "overall_score": 0,
-                "error": str(e)
+                KEY_CONFIG_USED: config_key,
+                KEY_EVALUATION_TIME: 0,
+                KEY_DATASET_SIZE: len(dataset),
+                KEY_METRICS: {},
+                KEY_OVERALL_SCORE: 0,
+                KEY_ERROR: str(e)
             }
 
 
@@ -438,21 +480,21 @@ class RAGSystemEvaluator:
         print(f"\n📋 EVALUATION SUMMARY:")
         # Include: dataset, configuration, size, time, overall score
         print(f"   Dataset: {dataset_name}")
-        print(f"   Configuration: {results.get('config_used', 'N/A')}")
-        print(f"   Dataset size: {results.get('dataset_size', 0)} examples")
-        print(f"   Evaluation time: {results.get('evaluation_time', 0):.2f} seconds")
-        print(f"   Overall score: {results.get('overall_score', 0):.4f}")
+        print(f"   Configuration: {results.get(KEY_CONFIG_USED, 'N/A')}")
+        print(f"   Dataset size: {results.get(KEY_DATASET_SIZE, 0)} examples")
+        print(f"   Evaluation time: {results.get(KEY_EVALUATION_TIME, 0):.2f} seconds")
+        print(f"   Overall score: {results.get(KEY_OVERALL_SCORE, 0):.4f}")
         
         # TODO: Handle evaluation errors
         if "error" in results:
             print(f"\n❌ EVALUATION ERROR:")
-            print(f"   {results['error']}")
+            print(f"   {results[KEY_ERROR]}")
             return
         
         # TODO: Display metric breakdown with interpretations
         print(f"\n📈 METRIC BREAKDOWN:")
         # For each metric, show score and interpretation
-        for metric_name, score in results.get("metrics", {}).items():
+        for metric_name, score in results.get(KEY_METRICS, {}).items():
             interpretation = self._interpret_metric_score(metric_name, score)
             print(f"   {metric_name}: {score:.4f} -> {interpretation}")
         
@@ -499,24 +541,24 @@ class RAGSystemEvaluator:
 
         # TODO: Create metric-specific interpretations
         interpretations = {
-            "faithfulness": f"{quality} - Generated answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} faithful to retrieved context",
+            METRIC_FAITHFULNESS: f"{quality} - Generated answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} faithful to retrieved context",
             # TODO: Add interpretations for other metrics
-            "answer_relevancy": f"{quality} - Generated answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} relevant to questions",
-            "context_precision": f"{quality} - Retrieved context has {'high' if score >= 0.8 else 'moderate' if score >= 0.6 else 'poor'} precision",
-            "context_recall": f"{quality} - Retrieved context has {'high' if score >= 0.8 else 'moderate' if score >= 0.6 else 'poor'} recall",
-            "answer_correctness": f"{quality} - Answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} correct",
-            "context_relevance": f"{quality} - Retrieved context is {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} relevant"
+            METRIC_ANSWER_RELEVANCY: f"{quality} - Generated answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} relevant to questions",
+            METRIC_CONTEXT_PRECISION: f"{quality} - Retrieved context has {'high' if score >= 0.8 else 'moderate' if score >= 0.6 else 'poor'} precision",
+            METRIC_CONTEXT_RECALL: f"{quality} - Retrieved context has {'high' if score >= 0.8 else 'moderate' if score >= 0.6 else 'poor'} recall",
+            METRIC_ANSWER_CORRECTNESS: f"{quality} - Answers are {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} correct",
+            METRIC_CONTEXT_RELEVANCE: f"{quality} - Retrieved context is {'highly' if score >= 0.8 else 'moderately' if score >= 0.6 else 'poorly'} relevant"
         }
         
         return interpretations.get(metric_name, f"{quality} performance")
 
 
     def _get_performance_analysis_text(self, results: Dict) -> str:
-        metrics = results["metrics"]
+        metrics = results[KEY_METRICS]
         analysis = []
 
         # TODO: Analyze retrieval performance
-        retrieval_metrics = ["context_precision", "context_recall", "context_relevance"]
+        retrieval_metrics = [METRIC_CONTEXT_PRECISION, METRIC_CONTEXT_RECALL, METRIC_CONTEXT_RELEVANCE]
         # Calculate average retrieval score and provide analysis
         retrieval_scores = [metrics.get(m, 0) for m in retrieval_metrics if m in metrics]
 
@@ -525,7 +567,7 @@ class RAGSystemEvaluator:
             analysis.append(f"   Average Retrieval Score: {avg_retrieval_score:.4f} -> {'Strong' if avg_retrieval_score >= 0.8 else 'Moderate' if avg_retrieval_score >= 0.6 else 'Weak'} retrieval capabilities")
         
         # TODO: Analyze generation performance
-        generation_metrics = ["faithfulness", "answer_relevancy", "answer_correctness"]
+        generation_metrics = [METRIC_FAITHFULNESS, METRIC_ANSWER_RELEVANCY, METRIC_ANSWER_CORRECTNESS]
         # Calculate average generation score and provide analysis
         generation_scores = [metrics.get(m, 0) for m in generation_metrics if m in metrics]
         
@@ -553,7 +595,7 @@ class RAGSystemEvaluator:
 
         # TODO: Identify strengths and weaknesses
         # Find best and worst performing metrics
-        metrics = results["metrics"]
+        metrics = results[KEY_METRICS]
         if metrics:
             best_metric = max(metrics.items(), key=lambda x: x[1])
             worst_metric = min(metrics.items(), key=lambda x: x[1])
@@ -562,35 +604,35 @@ class RAGSystemEvaluator:
 
 
     def _get_recommendations(self, results: Dict) -> List[str]:
-        metrics = results["metrics"]
+        metrics = results[KEY_METRICS]
         recommendations = []
         
         # TODO: Generate context-based recommendations
         # Check context_precision, context_recall, context_relevance scores
-        if "context_precision" in metrics and metrics["context_precision"] < 0.6:
+        if METRIC_CONTEXT_PRECISION in metrics and metrics[METRIC_CONTEXT_PRECISION] < 0.6:
             recommendations.append("Improve retrieval precision by refining similarity thresholds or using reranking")
 
-        if "context_recall" in metrics and metrics["context_recall"] < 0.6:
+        if METRIC_CONTEXT_RECALL in metrics and metrics[METRIC_CONTEXT_RECALL] < 0.6:
             recommendations.append("Enhance context recall by increasing retrieved document count or improving embeddings") 
 
-        if "context_relevance" in metrics and metrics["context_relevance"] < 0.6:
+        if METRIC_CONTEXT_RELEVANCE in metrics and metrics[METRIC_CONTEXT_RELEVANCE] < 0.6:
             recommendations.append("Improve context relevance by using domain-specific embeddings or better query formulation")
         
         # TODO: Generate generation-based recommendations
         # Check faithfulness, answer_relevancy, answer_correctness scores
-        if "faithfulness" in metrics and metrics["faithfulness"] < 0.6:
+        if METRIC_FAITHFULNESS in metrics and metrics[METRIC_FAITHFULNESS] < 0.6:
             recommendations.append("Improve faithfulness by refining prompts to emphasize context adherence and factual accuracy")
 
-        if "answer_relevancy" in metrics and metrics["answer_relevancy"] < 0.6:
+        if METRIC_ANSWER_RELEVANCY in metrics and metrics[METRIC_ANSWER_RELEVANCY] < 0.6:
             recommendations.append("Improve answer relevancy through better prompt engineering and context selection")
 
-        if "answer_correctness" in metrics and metrics["answer_correctness"] < 0.6:
+        if METRIC_ANSWER_CORRECTNESS in metrics and metrics[METRIC_ANSWER_CORRECTNESS] < 0.6:
             recommendations.append("Improve answer correctness by higher quality models or better context")
 
         # TODO: Generate general recommendations based on overall score
-        if results.get("overall_score", 0) < 0.5:
+        if results.get(KEY_OVERALL_SCORE, 0) < 0.5:
             recommendations.append("Consider comprehensive system redesign focusing on both retrieval and generation components")
-        elif results.get("overall_score", 0) < 0.7:
+        elif results.get(KEY_OVERALL_SCORE, 0) < 0.7:
             recommendations.append("Focus on incremental improvements in the weakest performing areas identified in the metric breakdown")
 
         if not recommendations:
@@ -637,9 +679,9 @@ class RAGSystemEvaluator:
         print(f"\n🔄 Comparing {len(configs)} evaluation configurations")
         
         comparison_results = {
-            "configurations": configs,
-            "results": {},
-            "summary": {}
+            KEY_CONFIGURATIONS: configs,
+            KEY_RESULTS: {},
+            KEY_SUMMARY: {}
         }
         
         # TODO: Evaluate with each configuration
@@ -648,18 +690,18 @@ class RAGSystemEvaluator:
             if config in EVALUATION_CONFIGS:
                 print(f"\n--- Evaluating with {config} configuration ---")
                 result = self.evaluate_rag_system(dataset, config)
-                comparison_results["results"][config] = result
+                comparison_results[KEY_RESULTS][config] = result
                 # TODO: Add delays to avoid rate limiting
                 time.sleep(1)
 
         # TODO: Create summary comparison
-        evaluated = comparison_results["results"]
-        overall_scores = {config: result["overall_score"] for config, result in evaluated.items()}
+        evaluated = comparison_results[KEY_RESULTS]
+        overall_scores = {config: result[KEY_OVERALL_SCORE] for config, result in evaluated.items()}
         best_config = max(overall_scores.items(), key=lambda x: x[1])
-        comparison_results["summary"] = {
-            "best_overall": best_config,
-            "score_comparison": overall_scores,
-            "evaluation_times": {config: result["evaluation_time"] for config, result in evaluated.items()}
+        comparison_results[KEY_SUMMARY] = {
+            KEY_BEST_OVERALL: best_config,
+            KEY_SCORE_COMPARISON: overall_scores,
+            KEY_EVALUATION_TIMES: {config: result[KEY_EVALUATION_TIME] for config, result in evaluated.items()}
         }
 
         print(f"\n📊 CONFIGURATION COMPARISON SUMMARY:")
@@ -696,16 +738,16 @@ class RAGSystemEvaluator:
             ## Executive Summary
             - **Dataset**: {dataset_name}
             - **Evaluation Date**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
-            - **Configuration**: {results['config_used']}
-            - **Overall Score**: {results['overall_score']:.4f}
-            - **Dataset Size**: {results['dataset_size']} examples
-            - **Evaluation Time: {results['evaluation_time']} seconds
+            - **Configuration**: {results[KEY_CONFIG_USED]}
+            - **Overall Score**: {results[KEY_OVERALL_SCORE]:.4f}
+            - **Dataset Size**: {results[KEY_DATASET_SIZE]} examples
+            - **Evaluation Time: {results[KEY_EVALUATION_TIME]} seconds
 
             ## Metric Breakdown
             """
         
         # TODO: Add metric details, analysis, and recommendations
-        for metric_name, score in results["metrics"].items():
+        for metric_name, score in results[KEY_METRICS].items():
             interpretation = self._interpret_metric_score(metric_name, score)
             report += f"- **{metric_name}**: {score:.4f} -> {interpretation}\n"
 
@@ -719,7 +761,7 @@ class RAGSystemEvaluator:
             ## Technical Details
             - **Evaluation Framework**: RAGAS
             - **LLM Provider**: OpenAI
-            - **Evaluation Configuration**: {results['config_used']}
+            - **Evaluation Configuration**: {results[KEY_CONFIG_USED]}
             - **Timestamp**: {datetime.now().isoformat()}
         """
         
@@ -751,49 +793,49 @@ class MockRAGSystem:
             DATASET_TECHNICAL_QA: [
                 # TODO: Add mock responses for technical questions
                 {
-                    "question": "What is ChromaDB and what are its main features?",
-                    "answer": "ChromaDB is an open-source vector database specifically designed for AI applications. Its main features include efficient storage and retrieval of high-dimensional vectors, support for multiple embedding functions, persistent and in-memory storage options, and optimization for semantic search and RAG implementations. It provides excellent performance for similarity search operations.",
-                    "contexts": ["ChromaDB documentation", "Vector database guide"],
-                    "retrieval_time": 0.15,
-                    "generation_time": 1.2
+                    INPUT_QUESTION: "What is ChromaDB and what are its main features?",
+                    INPUT_ANSWER: "ChromaDB is an open-source vector database specifically designed for AI applications. Its main features include efficient storage and retrieval of high-dimensional vectors, support for multiple embedding functions, persistent and in-memory storage options, and optimization for semantic search and RAG implementations. It provides excellent performance for similarity search operations.",
+                    INPUT_CONTEXTS: ["ChromaDB documentation", "Vector database guide"],
+                    KEY_RETRIEVAL_TIME: 0.15,
+                    KEY_GENERATION_TIME: 1.2
                 },
                 {
-                    "question": "How does RAG improve upon traditional language model responses?",
-                    "answer": "RAG significantly improves traditional language models by incorporating external knowledge retrieval before generation. This approach provides more accurate, up-to-date, and contextually relevant responses. RAG reduces hallucinations by grounding responses in retrieved context and improves factual accuracy for knowledge-intensive tasks.",
-                    "contexts": ["RAG research papers", "AI system architecture"],
-                    "retrieval_time": 0.18,
-                    "generation_time": 1.4
+                    INPUT_QUESTION: "How does RAG improve upon traditional language model responses?",
+                    INPUT_ANSWER: "RAG significantly improves traditional language models by incorporating external knowledge retrieval before generation. This approach provides more accurate, up-to-date, and contextually relevant responses. RAG reduces hallucinations by grounding responses in retrieved context and improves factual accuracy for knowledge-intensive tasks.",
+                    INPUT_CONTEXTS: ["RAG research papers", "AI system architecture"],
+                    KEY_RETRIEVAL_TIME: 0.18,
+                    KEY_GENERATION_TIME: 1.4
                 },
                 {
-                    "question": "What are vector embeddings and how do they enable semantic search?",
-                    "answer": "Vector embeddings are numerical representations that capture the semantic meaning of text. They convert text into high-dimensional vectors where semantically similar concepts are positioned closer together in the vector space. This enables semantic search by allowing similarity comparisons based on meaning rather than just keyword matching.",
-                    "contexts": ["Embedding models guide", "Semantic search principles"],
-                    "retrieval_time": 0.12,
-                    "generation_time": 1.1
+                    INPUT_QUESTION: "What are vector embeddings and how do they enable semantic search?",
+                    INPUT_ANSWER: "Vector embeddings are numerical representations that capture the semantic meaning of text. They convert text into high-dimensional vectors where semantically similar concepts are positioned closer together in the vector space. This enables semantic search by allowing similarity comparisons based on meaning rather than just keyword matching.",
+                    INPUT_CONTEXTS: ["Embedding models guide", "Semantic search principles"],
+                    KEY_RETRIEVAL_TIME: 0.12,
+                    KEY_GENERATION_TIME: 1.1
                 }
             ],
             DATASET_CUSTOMER_SUPPORT: [
                 # TODO: Add mock responses for customer support questions
                 {
-                    "question": "How do I reset my password?",
-                    "answer": "To reset your password, click the 'Forgot Password' link on the login page, enter your email address, and follow the instructions sent to your email. The reset link expires after 24 hours for security. If you don't receive the email, check your spam folder or contact support.",
-                    "contexts": ["Password reset procedure", "Security policies"],
-                    "retrieval_time": 0.08,
-                    "generation_time": 0.9
+                    INPUT_QUESTION: "How do I reset my password?",
+                    INPUT_ANSWER: "To reset your password, click the 'Forgot Password' link on the login page, enter your email address, and follow the instructions sent to your email. The reset link expires after 24 hours for security. If you don't receive the email, check your spam folder or contact support.",
+                    INPUT_CONTEXTS: ["Password reset procedure", "Security policies"],
+                    KEY_RETRIEVAL_TIME: 0.08,
+                    KEY_GENERATION_TIME: 0.9
                 },
                 {
-                    "question": "What are your business hours?",
-                    "answer": "Our customer support is available Monday through Friday from 9 AM to 6 PM EST. For urgent technical issues, premium customers have access to our 24/7 emergency support line. Standard customers can submit tickets anytime through our support portal.",
-                    "contexts": ["Support hours policy", "Premium customer benefits"],
-                    "retrieval_time": 0.06,
-                    "generation_time": 0.8
+                    INPUT_QUESTION: "What are your business hours?",
+                    INPUT_ANSWER: "Our customer support is available Monday through Friday from 9 AM to 6 PM EST. For urgent technical issues, premium customers have access to our 24/7 emergency support line. Standard customers can submit tickets anytime through our support portal.",
+                    INPUT_CONTEXTS: ["Support hours policy", "Premium customer benefits"],
+                    KEY_RETRIEVAL_TIME: 0.06,
+                    KEY_GENERATION_TIME: 0.8
                 },
                 {
-                    "question": "How can I upgrade my subscription?",
-                    "answer": "You can upgrade your subscription by logging into your account and navigating to the 'Billing' section, then selecting 'Upgrade Plan'. Changes take effect immediately, and billing is prorated for the current period. You can also contact our sales team for assistance with enterprise upgrades.",
-                    "contexts": ["Billing procedures", "Subscription management"],
-                    "retrieval_time": 0.10,
-                    "generation_time": 1.0
+                    INPUT_QUESTION: "How can I upgrade my subscription?",
+                    INPUT_ANSWER: "You can upgrade your subscription by logging into your account and navigating to the 'Billing' section, then selecting 'Upgrade Plan'. Changes take effect immediately, and billing is prorated for the current period. You can also contact our sales team for assistance with enterprise upgrades.",
+                    INPUT_CONTEXTS: ["Billing procedures", "Subscription management"],
+                    KEY_RETRIEVAL_TIME: 0.10,
+                    KEY_GENERATION_TIME: 1.0
                 }
             ]
         }
@@ -842,14 +884,14 @@ def demonstrate_ragas_evaluation():
     test_scenarios = [
         # TODO: Add test scenarios for different datasets and configurations
         {
-            "dataset": DATASET_TECHNICAL_QA,
-            "config": CONFIG_COMPREHENSIVE,
-            "description": "Technical Q&A with comprehensive evaluation"
+            KEY_DATASET: DATASET_TECHNICAL_QA,
+            KEY_CONFIG: CONFIG_COMPREHENSIVE,
+            KEY_DESCRIPTION: "Technical Q&A with comprehensive evaluation"
         },
         {
-            "dataset": DATASET_CUSTOMER_SUPPORT,
-            "config": CONFIG_QUICK_EVAL,
-            "description": "Customer support with quick evaluation"
+            KEY_DATASET: DATASET_CUSTOMER_SUPPORT,
+            KEY_CONFIG: CONFIG_QUICK_EVAL,
+            KEY_DESCRIPTION: "Customer support with quick evaluation"
         }
     ]
     
@@ -857,10 +899,10 @@ def demonstrate_ragas_evaluation():
     all_results = {}
 
     for scenario in test_scenarios:
-        dataset_key = scenario["dataset"]
-        config_key = scenario["config"]
+        dataset_key = scenario[KEY_DATASET]
+        config_key = scenario[KEY_CONFIG]
 
-        print(f"\n{'=' * 20} {scenario['description']} {'=' * 20}")
+        print(f"\n{'=' * 20} {scenario[KEY_DESCRIPTION]} {'=' * 20}")
 
         rag_responses = mock_rag.get_responses(dataset_key)
 
@@ -872,7 +914,7 @@ def demonstrate_ragas_evaluation():
         results = evaluator.evaluate_rag_system(eval_dataset, config_key)
 
         # TODO: Display results and analysis
-        dataset_name = EVALUATION_DATASETS[dataset_key]["name"]
+        dataset_name = EVALUATION_DATASETS[dataset_key][KEY_NAME]
         evaluator.display_evaluation_results(results, dataset_name)
 
         all_results[f"{dataset_key}_{config_key}"] = results
@@ -888,10 +930,10 @@ def demonstrate_ragas_evaluation():
         comparison_results = evaluator.compare_configurations(tech_dataset, comparison_configs)
 
         print(f"\n📊 COMPARISON SUMMARY:")
-        summary = comparison_results["summary"]
-        print(f"   Best Configuration: {summary['best_overall'][0]} ({summary['best_overall'][1]:.4f})")
+        summary = comparison_results[KEY_SUMMARY]
+        print(f"   Best Configuration: {summary[KEY_BEST_OVERALL][0]} ({summary[KEY_BEST_OVERALL][1]:.4f})")
 
-        for config, score in summary["score_comparison"].items():
+        for config, score in summary[KEY_SCORE_COMPARISON].items():
             print(f"   {config}: {score:.4f}")
 
     # TODO: Generate sample reports
@@ -902,7 +944,7 @@ def demonstrate_ragas_evaluation():
         print(f"\n📄 Generating evaluation report...")
         report = evaluator.generate_evaluation_report(
             sample_result,
-            EVALUATION_DATASETS[sample_dataset]["name"],
+            EVALUATION_DATASETS[sample_dataset][KEY_NAME],
             FILE_REPORT_OUTPUT
         )
 
@@ -910,7 +952,7 @@ def demonstrate_ragas_evaluation():
     print(f"   Scenarios tested: {len(test_scenarios)}")
     print(f"   Configurations compared: {len(comparison_configs) if 'comparison_configs' in locals() else 0}")
     print(f"   Total evaluations: {len(all_results)}")
-        
+
 
 def run_custom_evaluation(dataset_key: str, rag_responses: List[Dict], config_key: str = "comprehensive"):
     """
@@ -931,54 +973,96 @@ def run_custom_evaluation(dataset_key: str, rag_responses: List[Dict], config_ke
     Returns:
         Dict: Evaluation results
     """
+
     print(f"🔧 Running custom evaluation")
     
     # TODO: Initialize evaluator
+    evaluator = RAGSystemEvaluator()
+
     # TODO: Create evaluation dataset
+    custom_data = {
+        INPUT_QUESTION: [r[INPUT_QUESTION] for r in rag_responses],
+        INPUT_ANSWER: [r[INPUT_ANSWER] for r in rag_responses],
+        INPUT_CONTEXTS: [r[INPUT_CONTEXTS] for r in rag_responses],
+        INPUT_GROUND_TRUTH: [r[INPUT_GROUND_TRUTH] for r in rag_responses],
+    }
+    eval_dataset = Dataset.from_dict(custom_data)
+
     # TODO: Run evaluation
+    results = evaluator.evaluate_rag_system(eval_dataset, config_key)
+
     # TODO: Display results
+    evaluator.display_evaluation_results(results, dataset_key)
+
     # TODO: Return results
+    return results
 
 
 def main():
+    # TODO: Example usage - uncomment and test when ready
+    # Run the comprehensive demonstration
     demonstrate_ragas_evaluation()
+
+    # TODO: Additional examples you can implement:
+    #
+    # Example 1: Custom evaluation with your own RAG system
+    # custom_responses = [
+    #     {
+    #         "question": "Your question here",
+    #         "answer": "Your RAG system's answer",
+    #         "contexts": ["Retrieved context 1", "Retrieved context 2"],
+    #         "retrieval_time": 0.15,
+    #         "generation_time": 1.2
+    #     }
+    # ]
+    # custom_results = run_custom_evaluation("technical_qa", custom_responses, "comprehensive")
+    #
+    # Example 2: Configuration comparison
+    # evaluator = RAGSystemEvaluator("your_api_key")
+    # mock_rag = MockRAGSystem()
+    # responses = mock_rag.get_responses("technical_qa")
+    # dataset = evaluator.create_evaluation_dataset("technical_qa", responses)
+    # comparison = evaluator.compare_configurations(dataset, ["comprehensive", "quick_eval"])
+    #
+    # Example 3: Generate detailed reports
+    # report = evaluator.generate_evaluation_report(
+    #     results, 
+    #     "Technical Documentation Q&A",
+    #     "detailed_evaluation_report.md"
+    # )
+    print(f"""
+        {'=' * 60}
+            CUSTOM EVALUATION DEMO 
+        {'=' * 60}"""
+    )
+
+    custom_records = [
+        {
+            INPUT_QUESTION: "What is the refund policy for unopened products?",
+            INPUT_CONTEXTS: ["Refund Policy Document", "Returns & Refunds FAQ"],
+            INPUT_ANSWER: "You can refund unopened products within 30 days of purchase with a receipt.",
+            INPUT_GROUND_TRUTH: "Unopened products can be refunded within 30 days of purchase when a receipt is provided.",
+        },
+        {
+            INPUT_QUESTION: "Do you offer express shipping?",
+            INPUT_CONTEXTS: ["Shipping Options", "Delivery Times"],
+            INPUT_ANSWER: "Yes, express shipping delivers within 1-2 business days.",
+            INPUT_GROUND_TRUTH: "Express shipping is available and delivers within 1-2 business days.",
+        },
+    ]
+
+    run_custom_evaluation(
+        DATASET_CUSTOMER_SUPPORT, 
+        custom_records,
+        CONFIG_GENERATION_FOCUSED
+    )
+
+    print("\n✅ All RAGAS evaluations are complete!")
 
 
 if __name__ == "__main__":
     main()
 
-
-# TODO: Example usage - uncomment and test when ready
-# Run the comprehensive demonstration
-# demonstrate_ragas_evaluation()
-
-# TODO: Additional examples you can implement:
-#
-# Example 1: Custom evaluation with your own RAG system
-# custom_responses = [
-#     {
-#         "question": "Your question here",
-#         "answer": "Your RAG system's answer",
-#         "contexts": ["Retrieved context 1", "Retrieved context 2"],
-#         "retrieval_time": 0.15,
-#         "generation_time": 1.2
-#     }
-# ]
-# custom_results = run_custom_evaluation("technical_qa", custom_responses, "comprehensive")
-#
-# Example 2: Configuration comparison
-# evaluator = RAGSystemEvaluator("your_api_key")
-# mock_rag = MockRAGSystem()
-# responses = mock_rag.get_responses("technical_qa")
-# dataset = evaluator.create_evaluation_dataset("technical_qa", responses)
-# comparison = evaluator.compare_configurations(dataset, ["comprehensive", "quick_eval"])
-#
-# Example 3: Generate detailed reports
-# report = evaluator.generate_evaluation_report(
-#     results, 
-#     "Technical Documentation Q&A",
-#     "detailed_evaluation_report.md"
-# )
 
 """
 EXERCISE COMPLETION CHECKLIST:
