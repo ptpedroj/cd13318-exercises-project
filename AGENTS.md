@@ -34,3 +34,41 @@ Two top-level directories **end with a trailing space** (verified):
   explicit `relative_path` to stay inside `starter/`.
 - `.codegraph/` index at root, but it indexes `starter` **and** `solution` — filter out `solution/`
   matches when working an exercise.
+
+## Ragas 0.4.x
+- Before changing Ragas code, check the installed version in the same Python environment that runs
+  the exercise, for example `python -c "import sys, ragas; print(sys.executable, ragas.__version__)"`.
+  Udacity workspaces and local environments may have different versions. Verify version-specific
+  behavior against the installed source or the matching Ragas release tag before making claims.
+- Ragas 0.4.3 and 0.4.4 have legacy and collections metric APIs. In 0.4.4,
+  `ragas.metrics` exports legacy metric classes with deprecation warnings. Modern classes are
+  exported from `ragas.metrics.collections`. Check the installed version's exports and constructor
+  signatures for each metric; do not pass `embeddings` to every metric indiscriminately.
+- In 0.4.4, `evaluate()` expects legacy metric instances. Collections metrics use `score()` or
+  `ascore()` and have their own input signatures. Do not mix the APIs by passing collections
+  metrics to `evaluate()`. Migrate the scoring workflow as well as the imports.
+- Client compatibility depends on the metric and version. In 0.4.3, collections metrics such as
+  `Faithfulness` and `AnswerRelevancy` call `llm.agenerate()`, which rejects a synchronous OpenAI
+  client returned through `llm_factory()`. `AnswerRelevancy` also calls async embedding methods,
+  which reject a synchronous OpenAI client. Its `score()` runs `ascore()`, so it follows the same
+  path. Use `AsyncOpenAI` for both the LLM and OpenAI embeddings for this workflow.
+- In 0.4.4, `llm_factory()`'s `agenerate()` supports a synchronous client via a worker thread,
+  but the modern OpenAI embedding provider's async methods still reject a synchronous client.
+  Using `AsyncOpenAI` for both components supports the collections `AnswerRelevancy` path.
+- In 0.4.4 the legacy `ContextRelevance` calls `agenerate_text()`, which the LLM returned by
+  `llm_factory()` does not provide. It may return `NaN` after catching the error. The collections
+  `ContextRelevance` uses the modern LLM interface. For a legacy `evaluate()` workflow, pass
+  compatible LangChain LLM and embedding objects through `evaluate()`'s `llm` and `embeddings`
+  parameters so Ragas can wrap them. Check scores and logs for failures.
+- The 0.4.4 `ragas.embeddings.embedding_factory` wrapper warns when called. Modern code may use
+  `OpenAIEmbeddings` from `ragas.embeddings`, or the factory from `ragas.embeddings.base`.
+  Choose the client and interface required by the selected metric and scoring path.
+- Vocareum keys use its gateway and may have course-specific model restrictions. Respect the
+  workspace's `OPENAI_BASE_URL` and `OPENAI_API_KEY`; do not log keys. The gateway has rejected
+  `/v1/models` in this course, so `models.list()` cannot be assumed to work. Confirm model IDs
+  from the course or by a small authorized request, which may consume the course budget.
+- Versioned references: [0.4.3 LLM](https://github.com/vibrantlabsai/ragas/blob/v0.4.3/src/ragas/llms/base.py),
+  [0.4.3 AnswerRelevancy](https://github.com/vibrantlabsai/ragas/blob/v0.4.3/src/ragas/metrics/collections/answer_relevancy/metric.py),
+  [0.4.4 evaluation](https://github.com/vibrantlabsai/ragas/blob/v0.4.4/src/ragas/evaluation.py),
+  [0.4.4 embeddings](https://github.com/vibrantlabsai/ragas/blob/v0.4.4/src/ragas/embeddings/openai_provider.py),
+  and [0.4.4 release notes](https://github.com/vibrantlabsai/ragas/releases/tag/v0.4.4).
