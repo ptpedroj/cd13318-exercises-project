@@ -67,6 +67,16 @@ Two top-level directories **end with a trailing space** (verified):
   workspace's `OPENAI_BASE_URL` and `OPENAI_API_KEY`; do not log keys. The gateway has rejected
   `/v1/models` in this course, so `models.list()` cannot be assumed to work. Confirm model IDs
   from the course or by a small authorized request, which may consume the course budget.
+- Prefer `gpt-6-luna` for OpenAI language-model tasks. If there is a compelling reason to use a
+  different model, discuss it with the user and obtain their confirmation or denial first.
+  Do not assume the preferred model is enabled for the course key.
+- As of 2026-12-01, Vocareum lists GPT-6.1 Sol, GPT-6 Astra, GPT-5.6 Sol, GPT-5.6 Terra,
+  GPT-5.6 Luna, and GPT-5.5 for its Atlas app-building feature. These are candidates, not a
+  complete gateway catalog or confirmation of Udacity key access. OpenAI lists `gpt-6-luna`
+  and `text-embedding-3-small` in its catalog. Recheck model status and course access before use.
+  Sources: [Vocareum Atlas](https://help.vocareum.com/en/articles/17158868-configuring-genai-access-for-atlas),
+  [OpenAI model catalog](https://developers.openai.com/api/docs/models/all), and
+  [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations).
 - Versioned references: [0.4.3 LLM](https://github.com/vibrantlabsai/ragas/blob/v0.4.3/src/ragas/llms/base.py),
   [0.4.3 AnswerRelevancy](https://github.com/vibrantlabsai/ragas/blob/v0.4.3/src/ragas/metrics/collections/answer_relevancy/metric.py),
   [0.4.4 evaluation](https://github.com/vibrantlabsai/ragas/blob/v0.4.4/src/ragas/evaluation.py),
