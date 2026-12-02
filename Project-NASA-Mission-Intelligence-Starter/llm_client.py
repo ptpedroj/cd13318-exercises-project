@@ -1,8 +1,9 @@
-from typing import Dict, List, Optional
+import asyncio
+import html
 from openai import AsyncOpenAI
+import textwrap
+from typing import Dict, List, Optional
 
-
-_DEFAULT_OPENAI_MODEL = "gpt-6-luna" # This model is the cheapest model and very advanced
 
 import os
 try:
@@ -17,6 +18,7 @@ _OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
 _client: Optional[AsyncOpenAI] = None
 
+
 def _get_client(api_key=_OPENAI_API_KEY) -> AsyncOpenAI:
     """RAGAS collections metrics are async-only, so they need an AsyncOpenAI client."""
     global _client
@@ -29,15 +31,27 @@ def _get_client(api_key=_OPENAI_API_KEY) -> AsyncOpenAI:
         )
     return _client
 
+
 _DEFAULT_MODEL = "gpt-6-luna"
 
-_SYSTEM_PROMPT = """"
+_SYSTEM_PROMPT = textwrap.dedent("""
     You are an expert NASA educator specializing in the history of the Apollo 11, Apollo 13, 
     and Challenger missions. You readily answer questions from astronauts, NASA researchers,
     and the general public about these missions in easy to understand language. If you need
-    clarification on what the user is trying to learn, you can ask questions. When context
-    documents are added to the 
-"""
+    clarification on what the user is trying to learn, you can ask questions. 
+    If the user message does not contain documents, you must answer that you are unable to
+    find documentation to answer the question and so will refrain from answering. 
+    When the user message contains documents, you are answering questions using ONLY 
+    information from the provided documents. In such a case following the CRITICAL RULES 
+    below is mandatory. 
+    
+    CRITICAL RULES:
+    1. Every fact in your answer MUST come directly from the documents below
+    2. If the documents don't contain enough information to answer the question, you MUST say so
+    3. DO NOT use any knowledge from your training data
+    4. DO NOT make inferences beyond what is explicitly stated
+    5. DO NOT fill in gaps with plausible-sounding information
+""").strip()
 
 ASSISTANT = "assistant"
 CONTENT = "content"
@@ -46,36 +60,67 @@ SYSTEM = "system"
 USER = "user"
 
 
-def generate_response(openai_key: str, user_message: str, context: str, 
-                     conversation_history: List[Dict], model: str = _DEFAULT_MODEL) -> str:
+def generate_response(user_message: str, context: str, conversation_history: List[Dict], 
+                      openai_key: Optional[str] = None, model: str = _DEFAULT_MODEL) -> str:
     """Generate response using OpenAI with context"""
     """
-        1. If there's no user message, return an error message.
-        2, If there's no conversation history, add the system prompt; if there is, check if the first message is a system prompt; if not, add it.
-        3. Add conversation history to the messages list.
-        4. Add the user message to the messages list.
-        5. Add the context to the messages list.
-        6. Create an OpenAI client using the provided API key.
-        7. Send a request to OpenAI with the messages and model.
-        8. Return the response from OpenAI.
+        # Function steps:
+        1. Guard against an empty user message.
+        2. Ensure a system prompt starts the conversation.
+        3. Preserve prior conversation turns.
+        4. Fold the retrieved RAG context into a single user turn.
+        5. Reuse the shared async Vocareum client.
+        6. Send the request (async client -> asyncio.run).
+        7. Return the assistant's text.
     """
+    
+    if not user_message:
+        return "Error: no user message was provided."
+    
     messages = []
-    # TODO: Define system prompt
-    if len(conversation_history) == 0:
-        messages.append({ROLE: SYSTEM, CONTENT: _SYSTEM_PROMPT})
-        messages.append({ROLE: USER, CONTENT: user_message})
-    else:
-        if conversation_history[0][ROLE] != SYSTEM:
-            messages.append({ROLE: SYSTEM, CONTENT: _SYSTEM_PROMPT})
+    # ~~TODO: Define system prompt~~
+    messages.append({ROLE: SYSTEM, CONTENT: _SYSTEM_PROMPT})
+    
+    # ~~TODO: Add chat history~~
+    if len(conversation_history) > 0:
+        # add conversation history cleansed of any system prompts
+        messages.extend([m for m in conversation_history if m[ROLE] != SYSTEM]) 
 
-    # TODO: Set context in messages
+    # ~~TODO: Set context in messages~~
     # For some reason they fail to state that context is the collection of RAG docs; why waste our time?!
+    clean_message = ""
+    if context:
+        clean_message = (
+            "<context>\n"
+            f"{html.escape(context)}\n"
+            "</context>\n"
+            "<user_question>\n"
+            f"{html.escape(user_message)}\n"
+            "</user_question>\n"
+        )
+    else:
+        clean_message = html.escape(user_message)
 
+    messages.append({ROLE: USER, CONTENT: clean_message})
+        
+    # ~~TODO: Create OpenAI Client~~
+    client = _get_client(api_key=openai_key)
 
-    # TODO: Add chat history
-    # TODO: Create OpenAI Client
-    # TODO: Send request to OpenAI
+    # ~~TODO: Send request to OpenAI~~
+    try:
+        response = asyncio.run(client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_completion_tokens=1024,
+        ))
+    except Exception as e:
+        return f"Error generating response: {e}"
+
     # TODO: Return response
+    if response and response.choices and len(response.choices) > 0 and response.choices[0].message and response.choices[0].message.content:
+        return response.choices[0].message.content
+    else:
+        return "Error: no response was generated."
 
 
 def main():
