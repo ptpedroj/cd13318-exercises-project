@@ -30,8 +30,14 @@ Two top-level directories **end with a trailing space** (verified):
 - One top-level folder per lesson (e.g. `Strategic Model Selection & Economics /`, `Implementing RAG with Vector Databases`).
 - Each lesson has one+ exercises, each with `starter/` (skeleton with TODOs) and `solution/` (reference answer key).
 - Every exercise ships its own `README.md` (objectives + setup + completion checklist). Root `README.md` is only the course title.
-- The final NASA project does not have a solution provided, but it needs to be validated against a rubric. But you can use other code in the repo for reference, such as the \~/code/udacity/gen-ai/cd13318-exercises-project/RAG Evaluation Implementation/exercises/starter/ragas_rag_evaluation.py for a sample RAGAS 0.4.x implementation. 
-- The final project documentation, including the rubric, can be found under ~/code/udacity/gen-ai/cd13318-exercises-project/Project-NASA-Mission-Intelligence-Starter/docs.
+
+## NASA final project
+- There is no provided solution. Use the documentation in
+  `Project-NASA-Mission-Intelligence-Starter/docs/`, including `4-project-rubric.md`, to guide
+  implementation and validate the project against the rubric.
+- Other exercises can provide reference code. For example,
+  `RAG Evaluation Implementation/exercises/starter/ragas_rag_evaluation.py` is a Ragas 0.4.x
+  reference. Review its behavior and compatibility before adapting it.
 
 ## OpenAI and Vocareum
 
