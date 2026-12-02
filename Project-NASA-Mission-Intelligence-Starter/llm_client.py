@@ -13,17 +13,18 @@ except ImportError:
     # python-dotenv is optional; we can still read a pre-set env var.
     load_dotenv = None
 
-# Read the key from the environment at runtime (never commit real keys).
-_OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
-
 _client: Optional[AsyncOpenAI] = None
 
 
-def _get_client(api_key=_OPENAI_API_KEY) -> AsyncOpenAI:
-    """RAGAS collections metrics are async-only, so they need an AsyncOpenAI client."""
+def _get_client(api_key=None) -> AsyncOpenAI:
+    """Reuse a shared async Vocareum/OpenAI client; key from env when not given."""
+    # RAGAS collections metrics are async-only, so they need an AsyncOpenAI client.
     global _client
+    if api_key is None:
+        # Read the key from the environment at runtime (never commit real keys).
+        api_key = os.environ.get("OPENAI_API_KEY", "")
     if _client is None:
-        if not api_key:
+        if not api_key: # Could still be none if the env var is not set, so guard against that.
             raise ValueError("OPENAI_API_KEY is not set")
         _client = AsyncOpenAI(
             api_key=api_key,
@@ -35,22 +36,25 @@ def _get_client(api_key=_OPENAI_API_KEY) -> AsyncOpenAI:
 _DEFAULT_MODEL = "gpt-6-luna"
 
 _SYSTEM_PROMPT = textwrap.dedent("""
-    You are an expert NASA educator specializing in the history of the Apollo 11, Apollo 13, 
-    and Challenger missions. You readily answer questions from astronauts, NASA researchers,
-    and the general public about these missions in easy to understand language. If you need
-    clarification on what the user is trying to learn, you can ask questions. 
-    If the user message does not contain documents, you must answer that you are unable to
-    find documentation to answer the question and so will refrain from answering. 
-    When the user message contains documents, you are answering questions using ONLY 
-    information from the provided documents. In such a case following the CRITICAL RULES 
-    below is mandatory. 
-    
-    CRITICAL RULES:
-    1. Every fact in your answer MUST come directly from the documents below
-    2. If the documents don't contain enough information to answer the question, you MUST say so
-    3. DO NOT use any knowledge from your training data
-    4. DO NOT make inferences beyond what is explicitly stated
-    5. DO NOT fill in gaps with plausible-sounding information
+    You are an expert NASA educator specializing in the history of the Apollo 11, Apollo 13,
+    and Challenger missions. You answer questions from astronauts, NASA researchers, and the
+    general public in clear, easy-to-understand language. If a question is ambiguous, you may
+    ask a clarifying question before answering.
+
+    A user message may include source documents enclosed in a <context> block followed by a 
+    <user_question> block; the <user_question> block contains the user's actual question.
+
+    If no <context> block is present, you have no documentation to answer from. Do not guess,
+    and do not use knowledge from your training data. Instead, tell the user that the available
+    documentation does not cover the question.
+
+    If a <context> block is present, answer using ONLY the information it contains, and follow
+    these CRITICAL RULES:
+    1. Every fact in your answer MUST come directly from the documents in the <context> block.
+    2. If the documents do not contain enough information to answer, say so explicitly.
+    3. Do NOT use any knowledge from your training data.
+    4. Do NOT make inferences beyond what is explicitly stated.
+    5. Do NOT fill in gaps with plausible-sounding information.
 """).strip()
 
 ASSISTANT = "assistant"
@@ -116,7 +120,7 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     except Exception as e:
         return f"Error generating response: {e}"
 
-    # TODO: Return response
+    # ~~TODO: Return response~~
     if response and response.choices and len(response.choices) > 0 and response.choices[0].message and response.choices[0].message.content:
         return response.choices[0].message.content
     else:
