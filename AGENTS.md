@@ -14,6 +14,10 @@ Course code repo for Udacity **CD13318 — Large Language Models and Text Genera
 - Read and review code, run appropriate non-mutating checks when authorized, and explain findings.
   Avoid silently completing exercise TODOs or replacing the user's learning with agent-written code.
 
+## TODO convention
+- TODO comments are intentionally kept in the exercise files as progress markers; do not delete them.
+- A completed TODO is marked with Markdown strikethrough: `~~TODO: <description>~~`.
+
 ## Work in `starter/`, not `solution/`
 - Exercises to edit live in `starter/`. Treat `solution/` as a reference — read it to check work,
   do not modify it.
