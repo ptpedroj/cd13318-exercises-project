@@ -18,6 +18,10 @@ Course code repo for Udacity **CD13318 — Large Language Models and Text Genera
 - TODO comments are intentionally kept in the exercise files as progress markers; do not delete them.
 - A completed TODO is marked with Markdown strikethrough: `~~TODO: <description>~~`.
 
+## Block comment convention
+- Python has no block comment syntax. A visually delimited multi-line note is conventionally
+  written as a triple-quoted string (a no-op expression statement); it is not a docstring. Do not flag this as an issue in any form of code review.
+
 ## Work in `starter/`, not `solution/`
 - Exercises to edit live in `starter/`. Treat `solution/` as a reference — read it to check work,
   do not modify it.
