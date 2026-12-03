@@ -13,24 +13,21 @@ except ImportError:
     # python-dotenv is optional; we can still read a pre-set env var.
     load_dotenv = None
 
-_client: Optional[AsyncOpenAI] = None
-
 
 def _get_client(api_key=None) -> AsyncOpenAI:
     """Reuse a shared async Vocareum/OpenAI client; key from env when not given."""
     # RAGAS collections metrics are async-only, so they need an AsyncOpenAI client.
-    global _client
     if api_key is None:
         # Read the key from the environment at runtime (never commit real keys).
         api_key = os.environ.get("OPENAI_API_KEY", "")
-    if _client is None:
-        if not api_key: # Could still be none if the env var is not set, so guard against that.
-            raise ValueError("OPENAI_API_KEY is not set")
-        _client = AsyncOpenAI(
-            api_key=api_key,
-            base_url="https://openai.vocareum.com/v1" if api_key.startswith("voc") else None
-        )
-    return _client
+
+    if not api_key: # Could still be none if the env var is not set, so guard against that.
+        raise ValueError("OPENAI_API_KEY is not set")
+        
+    return AsyncOpenAI(
+        api_key=api_key,
+        base_url="https://openai.vocareum.com/v1" if api_key.startswith("voc") else None
+    )
 
 
 _DEFAULT_MODEL = "gpt-6-luna"
@@ -86,9 +83,10 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     messages.append({ROLE: SYSTEM, CONTENT: _SYSTEM_PROMPT})
     
     # ~~TODO: Add chat history~~
-    if len(conversation_history) > 0:
+    for m in conversation_history or []:
         # add conversation history cleansed of any system prompts
-        messages.extend([m for m in conversation_history if m[ROLE] != SYSTEM]) 
+        if m.get(ROLE) != SYSTEM:
+            messages.append(m)
 
     # ~~TODO: Set context in messages~~
     # For some reason they fail to state that context is the collection of RAG docs; why waste our time?!
@@ -108,15 +106,17 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     messages.append({ROLE: USER, CONTENT: clean_message})
         
     # ~~TODO: Create OpenAI Client~~
-    client = _get_client(api_key=openai_key)
-
     # ~~TODO: Send request to OpenAI~~
-    try:
-        response = asyncio.run(client.chat.completions.create(
+    async def _request():
+        client = _get_client(api_key=openai_key)
+        return await client.chat.completions.create(
             model=model,
             messages=messages,
             max_completion_tokens=1024,
-        ))
+        )
+    
+    try:
+        response = asyncio.run(_request())
     except Exception as e:
         return f"Error generating response: {e}"
 
