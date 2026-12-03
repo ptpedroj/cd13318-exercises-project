@@ -42,7 +42,7 @@ Two top-level directories **end with a trailing space** (verified):
 ## OpenAI and Vocareum
 
 - Vocareum keys use its gateway and may have course-specific model restrictions. Respect the
-  workspace's `OPENAI_BASE_URL` and `OPENAI_API_KEY`; do not log keys. The gateway has rejected
+  workspace's `OPENAI_API_KEY`; do not log keys. The gateway has rejected
   `/v1/models` in this course, so `models.list()` cannot be assumed to work. Confirm model IDs
   from the course or by a small authorized request, which may consume the course budget.
 - Prefer `gpt-6-luna` for OpenAI language-model tasks. If there is a compelling reason to use a
