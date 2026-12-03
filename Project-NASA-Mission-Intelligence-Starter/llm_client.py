@@ -23,7 +23,7 @@ def _get_client(api_key=None) -> AsyncOpenAI:
 
     if not api_key: # Could still be none if the env var is not set, so guard against that.
         raise ValueError("OPENAI_API_KEY is not set")
-        
+    
     return AsyncOpenAI(
         api_key=api_key,
         base_url="https://openai.vocareum.com/v1" if api_key.startswith("voc") else None
@@ -39,7 +39,8 @@ _SYSTEM_PROMPT = textwrap.dedent("""
     ask a clarifying question before answering.
 
     A user message may include source documents enclosed in a <context> block followed by a 
-    <user_question> block; the <user_question> block contains the user's actual question.
+    <user_question> block; the <user_question> block contains the user's actual question, with 
+    HTML-special characters escaped.
 
     If no <context> block is present, you have no documentation to answer from. Do not guess,
     and do not use knowledge from your training data. Instead, tell the user that the available
@@ -54,7 +55,7 @@ _SYSTEM_PROMPT = textwrap.dedent("""
     5. Do NOT fill in gaps with plausible-sounding information.
 """).strip()
 
-ASSISTANT = "assistant"
+#ASSISTANT = "assistant" # Not used in this code so far, but here for completeness.
 CONTENT = "content"
 ROLE = "role"
 SYSTEM = "system"
@@ -90,7 +91,6 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
 
     # ~~TODO: Set context in messages~~
     # For some reason they fail to state that context is the collection of RAG docs; why waste our time?!
-    clean_message = ""
     if context:
         clean_message = (
             "<context>\n"
@@ -112,7 +112,6 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
         return await client.chat.completions.create(
             model=model,
             messages=messages,
-            max_completion_tokens=1024,
         )
     
     try:
@@ -121,7 +120,7 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
         return f"Error generating response: {e}"
 
     # ~~TODO: Return response~~
-    if response and response.choices and len(response.choices) > 0 and response.choices[0].message and response.choices[0].message.content:
+    if response and response.choices and response.choices[0].message and response.choices[0].message.content:
         return response.choices[0].message.content
     else:
         return "Error: no response was generated."
