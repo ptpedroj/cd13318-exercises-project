@@ -47,10 +47,9 @@ def _last_call_kwargs(client):
 
 _GET_CLIENT = "_get_client"
 _OPENAI_API_KEY = "sk-xyz"
-_TEST_VOCAREUM_API_KEY = "voc-xyz"
+_TEST_VOCAREUM_API_KEY = f"{llm_client.VOCAREUM_API_KEY_PREFIX}xyz"
 
 _OPENAI_BASE_URL = "https://api.openai.com/v1/"
-_VOCAREUM_BASE_URL = "https://openai.vocareum.com/v1/"
 
 # Test module imports
 
@@ -87,7 +86,7 @@ def test_get_client_voc_uses_vocareum_base_url(monkeypatch):
     """If VOCAREUM_BASE_URL is set, _get_client() uses it as the base URL for the OpenAI client."""
     monkeypatch.setenv("OPENAI_API_KEY", _TEST_VOCAREUM_API_KEY)
     client = llm_client._get_client(api_key=_TEST_VOCAREUM_API_KEY)
-    assert str(client.base_url) == _VOCAREUM_BASE_URL
+    assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
 
 
 def test_get_client_sk_uses_openai_base_url(monkeypatch):
@@ -101,7 +100,7 @@ def test_get_client_reads_env_when_key_is_none(monkeypatch):
     """If api_key is None, _get_client() reads the key from the environment."""
     monkeypatch.setenv("OPENAI_API_KEY", "voc-from-env")
     client = llm_client._get_client(api_key=None)
-    assert str(client.base_url) == _VOCAREUM_BASE_URL
+    assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
 
 
 def test_get_client_raises_without_any_key(monkeypatch):

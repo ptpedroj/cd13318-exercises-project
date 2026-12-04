@@ -13,6 +13,8 @@ except ImportError:
     # python-dotenv is optional; we can still read a pre-set env var.
     load_dotenv = None
 
+VOCAREUM_BASE_URL = "https://openai.vocareum.com/v1/"
+VOCAREUM_API_KEY_PREFIX = "voc-"
 
 def _get_client(api_key=None) -> AsyncOpenAI:
     """Reuse a shared async Vocareum/OpenAI client; key from env when not given."""
@@ -26,7 +28,7 @@ def _get_client(api_key=None) -> AsyncOpenAI:
     
     return AsyncOpenAI(
         api_key=api_key,
-        base_url="https://openai.vocareum.com/v1" if api_key.startswith("voc") else None
+        base_url=VOCAREUM_BASE_URL if api_key.startswith(VOCAREUM_API_KEY_PREFIX) else None
     )
 
 
