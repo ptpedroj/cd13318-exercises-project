@@ -30,8 +30,6 @@ def _get_client(api_key=None) -> AsyncOpenAI:
     )
 
 
-_DEFAULT_MODEL = "gpt-6-luna"
-
 _SYSTEM_PROMPT = textwrap.dedent("""
     You are an expert NASA educator specializing in the history of the Apollo 11, Apollo 13,
     and Challenger missions. You answer questions from astronauts, NASA researchers, and the
@@ -55,15 +53,21 @@ _SYSTEM_PROMPT = textwrap.dedent("""
     5. Do NOT fill in gaps with plausible-sounding information.
 """).strip()
 
-#ASSISTANT = "assistant" # Not used in this code so far, but here for completeness.
+DEFAULT_MODEL = "gpt-6-luna"
+
+ASSISTANT = "assistant"
 CONTENT = "content"
 ROLE = "role"
 SYSTEM = "system"
 USER = "user"
 
+ERROR_GENERATING_RESPONSE = "Error generating response:"
+ERROR_NO_RESPONSE = "Error: no response was generated."
+ERROR_NO_USER_MESSAGE = "Error: no user message was provided."
+
 
 def generate_response(user_message: str, context: str, conversation_history: List[Dict], 
-                      openai_key: Optional[str] = None, model: str = _DEFAULT_MODEL) -> str:
+                      openai_key: Optional[str] = None, model: str = DEFAULT_MODEL) -> str:
     """Generate response using OpenAI with context"""
     """
         # Function steps:
@@ -77,7 +81,7 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     """
     
     if not user_message:
-        return "Error: no user message was provided."
+        return ERROR_NO_USER_MESSAGE    
     
     messages = []
     # ~~TODO: Define system prompt~~
@@ -117,19 +121,10 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     try:
         response = asyncio.run(_request())
     except Exception as e:
-        return f"Error generating response: {e}"
+        return f"{ERROR_GENERATING_RESPONSE} {e}"
 
     # ~~TODO: Return response~~
     if response and response.choices and response.choices[0].message and response.choices[0].message.content:
         return response.choices[0].message.content
     else:
-        return "Error: no response was generated."
-
-
-def main():
-    # test code goes here
-    pass
-
-
-if __name__ == "__main__":
-    main()
+        return ERROR_NO_RESPONSE
