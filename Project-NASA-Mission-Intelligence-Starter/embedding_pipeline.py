@@ -28,6 +28,7 @@ from datetime import datetime
 import argparse
 from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
 
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -39,6 +40,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+
 class ChromaEmbeddingPipelineTextOnly:
     """Pipeline for creating ChromaDB collections with OpenAI embeddings - Text files only"""
     
@@ -46,7 +50,7 @@ class ChromaEmbeddingPipelineTextOnly:
                  openai_api_key: str,
                  chroma_persist_directory: str = "./chroma_db",
                  collection_name: str = "nasa_space_missions_text",
-                 embedding_model: str = "text-embedding-3-small",
+                 embedding_model: str = DEFAULT_EMBEDDING_MODEL,
                  chunk_size: int = 1000,
                  chunk_overlap: int = 200):
         """
