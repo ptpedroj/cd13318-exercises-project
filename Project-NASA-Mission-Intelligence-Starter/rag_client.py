@@ -15,12 +15,16 @@ _KEY_COLLECTION_NAME = "collection_name"
 _KEY_DISPLAY_NAME = "display_name"
 _KEY_DOCUMENT_CATEGORY = "document_category"
 _KEY_DOCUMENT_COUNT = "document_count"
+_KEY_EQ = "$eq"
 _KEY_MISSION = "mission"
 _KEY_SOURCE = "source"
 
 _MAX_DOC_LEN = 1021 # 1024 - 3 (for ellipsis...)
 
-_OPERATOR_EQUAL = "$eq"
+_STRING_ELLIPSIS = "..."
+_STRING_GENERAL = "general"
+_STRING_UNKNOWN = "unknown"
+_STRING_UNKNOWN_SOURCE = "unknown source"
 
 
 def discover_chroma_backends() -> Dict[str, Dict[str, str]]:
@@ -109,7 +113,7 @@ def retrieve_documents(collection, query: str, n_results: int = 3,
     # ~~TODO: Check if filter parameter exists and is not set to "all" or equivalent~~
     if mission_filter and mission_filter.lower() != "all":
         # ~~TODO: If filter conditions are met, create filter dictionary with appropriate field-value pairs~~
-        where_filter = {_KEY_MISSION: {_OPERATOR_EQUAL: mission_filter}}
+        where_filter = {_KEY_MISSION: {_KEY_EQ: mission_filter}}
 
     # ~~TODO: Execute database query with the following parameters:~~
     try:
@@ -139,26 +143,26 @@ def format_context(documents: List[str], metadatas: List[Dict]) -> str:
     # ~~TODO: Loop through paired documents and their metadata using enumeration~~
     for i, (document, metadata) in enumerate(zip(documents, metadatas), start=1):
         # ~~TODO: Extract mission information from metadata with fallback value~~
-        mission = (metadata.get(_KEY_MISSION) or "unknown")
+        mission = metadata.get(_KEY_MISSION) or _STRING_UNKNOWN
 
         # ~~TODO: Clean up mission name formatting (replace underscores, capitalize)~~
         mission = mission.replace("_", " ").title()
 
         # ~~TODO: Extract source information from metadata with fallback value~~
-        source = metadata.get(_KEY_SOURCE) or "unknown source"
+        source = metadata.get(_KEY_SOURCE) or _STRING_UNKNOWN_SOURCE
 
         # ~~TODO: Extract category information from metadata with fallback value~~
-        category = (metadata.get(_KEY_DOCUMENT_CATEGORY) or "general")
+        category = metadata.get(_KEY_DOCUMENT_CATEGORY) or _STRING_GENERAL
 
         # ~~TODO: Clean up category name formatting (replace underscores, capitalize)~~
         category = category.replace("_", " ").title()
         
         # ~~TODO: Create formatted source header with index number and extracted information~~
         # ~~TODO: Add source header to context parts list~~
-        context.append(f"## Source {i}: {source} | Mission: {mission} | Category: {category}")        
+        context.append(f"## {_KEY_SOURCE} {i}: ".title() + source + f" | {_KEY_MISSION}: {mission} | category: {category}".title())        
         
         # ~~TODO: Check document length and truncate if necessary~~
-        ctx_doc = document if len(document) <= _MAX_DOC_LEN else document[:_MAX_DOC_LEN] + "..."
+        ctx_doc = document if len(document) <= _MAX_DOC_LEN else document[:_MAX_DOC_LEN] + _STRING_ELLIPSIS
 
         # ~~TODO: Add truncated or full document content to context parts list~~
         context.append(ctx_doc)
