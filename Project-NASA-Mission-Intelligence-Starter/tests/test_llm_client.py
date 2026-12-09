@@ -16,7 +16,6 @@ is an AsyncMock that returns controlled response.
 import builtins
 import html
 import importlib
-import os
 import sys
 from unittest import mock
 
