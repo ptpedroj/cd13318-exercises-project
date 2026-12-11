@@ -1,8 +1,17 @@
 """This file holds shared constants."""
 
-# defaults
+# Defaults
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_MODEL = "gpt-6-luna"
 
-# Common dictionary keys
+
+# Dictionary keys
+KEY_COLLECTION_NAME = "collection_name"
+KEY_DOCUMENT_COUNT = "document_count"
+KEY_DOCUMENTS = "documents"
 KEY_MISSION = "mission"
 KEY_SOURCE = "source"
+
+
+# Documents
+DOC_MAX_LEN = 1000

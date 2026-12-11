@@ -18,21 +18,38 @@ from unittest import mock
 
 import pytest
 
+from constants import (
+    DOC_MAX_LEN,
+    KEY_COLLECTION_NAME,
+    KEY_DOCUMENT_COUNT,
+    KEY_DOCUMENTS,
+    KEY_MISSION,
+    KEY_SOURCE,
+)
 import rag_client
+from rag_client import (
+    _KEY_DIRECTORY,
+    _KEY_DISPLAY_NAME,
+    _KEY_DOCUMENT_CATEGORY,
+    _KEY_EQ,
+    _STRING_ELLIPSIS,
+    _STRING_GENERAL,
+    _STRING_UNKNOWN,
+    _STRING_UNKNOWN_SOURCE,
+)
 import embedding_pipeline # for the DEFAULT_EMBEDDING_MODEL constant
 
 
 # Helpers
 
 _KEY_API_KEY = "api_key"
-_KEY_DOCUMENTS = "documents"
 _KEY_METADATAS = "metadatas"
 _KEY_MODEL_NAME = "model_name"
 _KEY_N_RESULTS = "n_results"
 _KEY_QUERY_TEXTS = "query_texts"
 _KEY_WHERE = "where"
 
-_MOCK_RESPONSE = {_KEY_DOCUMENTS: [["doc-one", "doc-two"]], _KEY_METADATAS: [[{}, {}]]}
+_MOCK_RESPONSE = {KEY_DOCUMENTS: [["doc-one", "doc-two"]], _KEY_METADATAS: [[{}, {}]]}
 
 def _fake_collection(query_error=None, response=None):
     """A fake Collection whose query() returns a controlled response (or raises an Exception)"""
@@ -119,13 +136,13 @@ def test_discover_happy_path_counts_and_keys(monkeypatch):
     assert _STRING_NOTES not in joined_backends
     assert _STRING_MISC_DATA not in joined_backends
 
-    doc_count = f"{_STRING_NASA} ({_INT_TEST_COUNT} docs)"
+    doc_count_message = f"{_STRING_NASA} ({_INT_TEST_COUNT} docs)"
     happy = backends[_BACKEND_CHROMA]
-    assert happy[rag_client._KEY_DIRECTORY] == _STRING_CHROMA_DB
-    assert happy[rag_client._KEY_COLLECTION_NAME] == _STRING_NASA
-    assert happy[rag_client._KEY_DISPLAY_NAME] == doc_count
-    assert happy[rag_client._KEY_DOCUMENT_COUNT] == _INT_TEST_COUNT
-    assert backends[_BACKEND_APOLLO][rag_client._KEY_DISPLAY_NAME] == doc_count
+    assert happy[_KEY_DIRECTORY] == _STRING_CHROMA_DB
+    assert happy[KEY_COLLECTION_NAME] == _STRING_NASA
+    assert happy[_KEY_DISPLAY_NAME] == doc_count_message
+    assert happy[KEY_DOCUMENT_COUNT] == _INT_TEST_COUNT
+    assert backends[_BACKEND_APOLLO][_KEY_DISPLAY_NAME] == doc_count_message
 
 
 def test_discover_count_failure_falls_back_to_zero(monkeypatch):
@@ -142,8 +159,8 @@ def test_discover_count_failure_falls_back_to_zero(monkeypatch):
     with mock.patch.object(rag_client.chromadb, _STRING_PERSISTENT_CLIENT, return_value=client):
         backends = rag_client.discover_chroma_backends()
 
-    assert backends[_BACKEND_CHROMA][rag_client._KEY_DOCUMENT_COUNT] == 0
-    assert backends[_BACKEND_CHROMA][rag_client._KEY_DISPLAY_NAME] == f"{_STRING_NASA} (0 docs)"
+    assert backends[_BACKEND_CHROMA][KEY_DOCUMENT_COUNT] == 0
+    assert backends[_BACKEND_CHROMA][_KEY_DISPLAY_NAME] == f"{_STRING_NASA} (0 docs)"
 
 
 def test_discover_connection_failure_marks_unavailable(monkeypatch):
@@ -157,10 +174,10 @@ def test_discover_connection_failure_marks_unavailable(monkeypatch):
     chroma_broken_unavailable = f"{chroma_broken}/{_STRING_UNAVAILABLE}"
     assert set(backends) == {chroma_broken_unavailable}
     entry = backends[chroma_broken_unavailable]
-    assert entry[rag_client._KEY_DIRECTORY] == chroma_broken
-    assert entry[rag_client._KEY_COLLECTION_NAME] == ""
-    assert entry[rag_client._KEY_DISPLAY_NAME].startswith(f"{chroma_broken} ({_STRING_UNAVAILABLE}:")
-    assert entry[rag_client._KEY_DOCUMENT_COUNT] == 0
+    assert entry[_KEY_DIRECTORY] == chroma_broken
+    assert entry[KEY_COLLECTION_NAME] == ""
+    assert entry[_KEY_DISPLAY_NAME].startswith(f"{chroma_broken} ({_STRING_UNAVAILABLE}:")
+    assert entry[KEY_DOCUMENT_COUNT] == 0
 
 
 def test_discover_no_backends_when_empty(monkeypatch):
@@ -242,7 +259,7 @@ def test_retrieve_mission_filter_uses_nested_shape():
     result = rag_client.retrieve_documents(coll, 'q', n_results=n_results, mission_filter=_STRING_APOLLO_11)
 
     assert result is _MOCK_RESPONSE # response passes through unchanged
-    assert coll.query.call_args.kwargs[_KEY_WHERE] == {rag_client._KEY_MISSION: {rag_client._KEY_EQ: _STRING_APOLLO_11}}
+    assert coll.query.call_args.kwargs[_KEY_WHERE] == {KEY_MISSION: {_KEY_EQ: _STRING_APOLLO_11}}
     assert coll.query.call_args.kwargs[_KEY_N_RESULTS] == n_results
 
 
@@ -263,9 +280,9 @@ def test_format_context_full_metadata_keeps_full_document():
     """Documents with full metadata render a source header and the full (untruncated) body."""
     pao_brief = "pao_brief.txt"
     meta = {
-        rag_client._KEY_SOURCE: pao_brief, 
-        rag_client._KEY_MISSION: _STRING_APOLLO_11,
-        rag_client._KEY_DOCUMENT_CATEGORY: "public_affairs_officer",
+        KEY_SOURCE: pao_brief, 
+        KEY_MISSION: _STRING_APOLLO_11,
+        _KEY_DOCUMENT_CATEGORY: "public_affairs_officer",
     }
     launch_successful = "the launch was a success"
     out = rag_client.format_context([launch_successful], [meta])
@@ -279,7 +296,7 @@ def test_format_context_index_increments_across_docs():
     """The source header uses the 1-based enumeration index, not the raw document text."""
     docs = ["first", "second", "third"]
     out = rag_client.format_context(docs, [{}, {}, {}])
-    source_label = f"## {rag_client._KEY_SOURCE}".title()
+    source_label = f"## {KEY_SOURCE}".title()
     assert out.count(source_label) == len(docs)
     assert all(f"{source_label} {i}: " in out for i in range(1, len(docs) + 1))
     # one source header + one body line per document
@@ -289,21 +306,21 @@ def test_format_context_index_increments_across_docs():
 def test_format_context_metadata_fallbacks():
     """Missing metadata falls back to unknown/unknown source/general."""
     out = rag_client.format_context(["body"], [{}])
-    assert f"{rag_client._KEY_MISSION}: {rag_client._STRING_UNKNOWN}".title() in out
-    assert rag_client._STRING_UNKNOWN_SOURCE in out
-    assert f"category: {rag_client._STRING_GENERAL}".title() in out
+    assert f"{KEY_MISSION}: {_STRING_UNKNOWN}".title() in out
+    assert _STRING_UNKNOWN_SOURCE in out
+    assert f"category: {_STRING_GENERAL}".title() in out
 
 
 def test_format_context_truncates_long_document():
-    """Documents longer than _MAX_DOC_LEN are truncated with an ellipsis; exactly MAX is kept."""
-    exactly_max = "x" * rag_client._MAX_DOC_LEN
+    """Documents longer than DOC_MAX_LEN are truncated with an ellipsis; exactly MAX is kept."""
+    exactly_max = "x" * DOC_MAX_LEN
     one_over = exactly_max + 'x'
 
-    full = rag_client.format_context([exactly_max], [{rag_client._KEY_SOURCE: "s"}])
+    full = rag_client.format_context([exactly_max], [{KEY_SOURCE: "s"}])
     assert full.endswith(exactly_max)
-    assert not full.endswith(rag_client._STRING_ELLIPSIS)
+    assert not full.endswith(_STRING_ELLIPSIS)
 
-    truncated = rag_client.format_context([one_over], [{rag_client._KEY_SOURCE: "s"}])
+    truncated = rag_client.format_context([one_over], [{KEY_SOURCE: "s"}])
     body = truncated.splitlines()[-1]
-    assert body.endswith(rag_client._STRING_ELLIPSIS)
-    assert len(body) == rag_client._MAX_DOC_LEN + len(rag_client._STRING_ELLIPSIS)
+    assert body.endswith(_STRING_ELLIPSIS)
+    assert len(body) == DOC_MAX_LEN # len(truncated string + ellipsis) = DOC_MAX_LEN

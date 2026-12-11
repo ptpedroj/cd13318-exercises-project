@@ -23,46 +23,49 @@ import time
 from datetime import datetime
 import argparse
 
+from constants import (
+    DEFAULT_EMBEDDING_MODEL,
+    DOC_MAX_LEN,
+    KEY_COLLECTION_NAME,
+    KEY_DOCUMENT_COUNT,
+    KEY_DOCUMENTS,
+    KEY_MISSION,
+    KEY_SOURCE,
+)
 from llm_client import get_client
 
 
 _KEY_CHUNK_INDEX = "chunk_index"
 _KEY_IDS = "ids"
-_KEY_COLLECTION_NAME = "collection_name"
-_KEY_DOCUMENT_COUNT = "document_count"
-_KEY_DOCUMENTS = 'documents'
 _KEY_EMBEDDING_MODEL = "embedding_model"
 _KEY_PERSIST_DIRECTORY = "persist_directory"
 
-KEY_MISSION = "mission"
-KEY_SOURCE = "source"
 
-STAT_ADDED = "added"
-STAT_DOCS_ADDED = "documents_added"
-STAT_DOCS_UPDATED = "documents_updated",
-STAT_DOCS_SKIPPED = "documents_skipped"
-STAT_ERRORS = "errors"
-STAT_FILES_PROCESSED = "files_processed"
-STAT_MISSION_ADDED = "added"
-STAT_MISSION_CHUNKS = "chunks"
-STAT_MISSION_FILES = "files"
-STAT_MISSION_SKIPPED = "skipped"
-STAT_MISSION_UPDATED = "updated"
-STAT_MISSIONS = "missions"
-STAT_SKIPPED = "skipped"
-STAT_TOTAL_CHUNKS = "total_chunks"
-STAT_UPDATED = "updated"
+_STAT_ADDED = "added"
+_STAT_DOCS_ADDED = "documents_added"
+_STAT_DOCS_UPDATED = "documents_updated"
+_STAT_DOCS_SKIPPED = "documents_skipped"
+_STAT_ERRORS = "errors"
+_STAT_FILES_PROCESSED = "files_processed"
+_STAT_MISSION_ADDED = "added"
+_STAT_MISSION_CHUNKS = "chunks"
+_STAT_MISSION_FILES = "files"
+_STAT_MISSION_SKIPPED = "skipped"
+_STAT_MISSION_UPDATED = "updated"
+_STAT_MISSIONS = "missions"
+_STAT_SKIPPED = "skipped"
+_STAT_TOTAL_CHUNKS = "total_chunks"
+_STAT_UPDATED = "updated"
 
-UPDATE_MODE_REPLACE = "replace"
-UPDATE_MODE_SKIP = "skip"
-UPDATE_MODE_UPDATE = "update"
+_UPDATE_MODE_REPLACE = "replace"
+_UPDATE_MODE_SKIP = "skip"
+_UPDATE_MODE_UPDATE = "update" # not used because it is arguably the real default
 
-DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
-DOC_OVERLAP_LEN = 200
-DOC_MAX_LEN = 1000
-DEFAULT_BATCH_SIZE = 100
-EMBED_CONCURRENCY = 4
-SENTENCE_SEPARATORS = ('. ', '.\n', '! ', '? ')
+_DOC_OVERLAP_LEN = 200
+_DEFAULT_BATCH_SIZE = 100
+_EMBED_CONCURRENCY = 4
+_NOT_AVAILABLE = "N/A"
+_SENTENCE_SEPARATORS = ('. ', '.\n', '! ', '? ')
 
 
 # Configure logging
@@ -81,12 +84,12 @@ class ChromaEmbeddingPipelineTextOnly:
     """Pipeline for creating ChromaDB collections with OpenAI embeddings - Text files only"""
     
     def __init__(self, 
-                 openai_api_key: str,
+                 openai_api_key: Optional[str],
                  chroma_persist_directory: str = "./chroma_db",
                  collection_name: str = "nasa_space_missions_text",
                  embedding_model: str = DEFAULT_EMBEDDING_MODEL,
                  chunk_size: int = DOC_MAX_LEN,
-                 chunk_overlap: int = DOC_OVERLAP_LEN):
+                 chunk_overlap: int = _DOC_OVERLAP_LEN):
         """
         Initialize the embedding pipeline
         
@@ -156,7 +159,7 @@ class ChromaEmbeddingPipelineTextOnly:
             if end < len(text):
                 window = text[start:end]
                 min_pos = len(window) // 2
-                for sep in SENTENCE_SEPARATORS:
+                for sep in _SENTENCE_SEPARATORS:
                     pos = window.rfind(sep, min_pos)
                     if pos != -1:
                         end = start + pos + len(sep)
@@ -292,16 +295,16 @@ class ChromaEmbeddingPipelineTextOnly:
             return []
 
 
-    async def embed_texts(self, texts: List[str], batch_size: int = DEFAULT_BATCH_SIZE) -> List[List[float]]:
+    async def embed_texts(self, texts: List[str], batch_size: int = _DEFAULT_BATCH_SIZE) -> List[List[float]]:
         """
         Embed many texts with batched, concurrent calls to the async client.
 
-        Texts are split into batches of EMBED_BATCH_SIZE with at most
+        Texts are split into batches of DEFAULT_BATCH_SIZE with at most
         EMBED_CONCURRENCY requests in flight. Order of returned vectors
         matches the order of texts.
 
         Args:
-            texts = Texts to embed
+            texts: Texts to embed
         
         Returns:
             List of embedding vectors, one per input text
@@ -309,7 +312,7 @@ class ChromaEmbeddingPipelineTextOnly:
         if not texts:
             return []
 
-        semaphore = asyncio.Semaphore(EMBED_CONCURRENCY)
+        semaphore = asyncio.Semaphore(_EMBED_CONCURRENCY)
         async def _embed_batch(batch: List[str]) -> List[List[float]]:
             async with semaphore:
                 response = await self.client.embeddings.create(
@@ -321,8 +324,8 @@ class ChromaEmbeddingPipelineTextOnly:
         # ~~TODO: Process documents in batches~~ (from add_documents_to_collection())
         batches = [texts[i:i + batch_size] for i in range(0, len(texts), batch_size)]
         logger.debug(
-            f"Embedding {len(texts)} text(s) in {len(batches)} batch(es),"
-            f"concurrency={EMBED_CONCURRENCY}"
+            f"Embedding {len(texts)} text(s) in {len(batches)} batch(es), "
+            f"concurrency={_EMBED_CONCURRENCY}"
         )
         batch_results = await asyncio.gather(*[_embed_batch(b) for b in batches])
 
@@ -359,7 +362,7 @@ class ChromaEmbeddingPipelineTextOnly:
         # Format: mission_source_chunk_0001
         mission = metadata.get(KEY_MISSION) or self.extract_mission_from_path(file_path)
         source = metadata.get(KEY_SOURCE) or file_path.stem
-        chunk_index = metadata(_KEY_CHUNK_INDEX, 0)
+        chunk_index = metadata.get(_KEY_CHUNK_INDEX, 0)
         return f"{mission}_{source}_chunk_{chunk_index:04d}"
 
     
@@ -519,8 +522,8 @@ class ChromaEmbeddingPipelineTextOnly:
     async def add_documents_to_collection(
         self,
         documents: List[Tuple[str, Dict[str, Any]]],
-        file_path: Path, update_mode: str = UPDATE_MODE_SKIP,
-        batch_size: int = DEFAULT_BATCH_SIZE, 
+        file_path: Path, update_mode: str = _UPDATE_MODE_SKIP,
+        batch_size: Optional[int] = _DEFAULT_BATCH_SIZE, 
     ) -> Dict[str, int]:
         """
         Add documents to ChromaDB collection in batches with update handling
@@ -538,9 +541,9 @@ class ChromaEmbeddingPipelineTextOnly:
             Dictionary with counts of added, updated, and skipped documents
         """
         if not documents:
-            return {STAT_ADDED: 0, STAT_UPDATED: 0, STAT_SKIPPED: 0}
+            return {_STAT_ADDED: 0, _STAT_UPDATED: 0, _STAT_SKIPPED: 0}
         
-        stats = {STAT_ADDED: 0, STAT_UPDATED: 0, STAT_SKIPPED: 0}
+        stats = {_STAT_ADDED: 0, _STAT_UPDATED: 0, _STAT_SKIPPED: 0}
         
         # ~~TODO: Handle different update modes (skip, update, replace)~~
         ids = []
@@ -558,18 +561,19 @@ class ChromaEmbeddingPipelineTextOnly:
         existing_docs = set(self.collection.get(ids=ids)[_KEY_IDS]) if ids else set()
 
         # "replace" clears existing documents in file path.
-        if update_mode == UPDATE_MODE_REPLACE and existing_docs:
+        if update_mode == _UPDATE_MODE_REPLACE and existing_docs:
+            deleted = len(existing_docs)
             self.collection.delete(ids=list(existing_docs))
             existing_docs = set()
-            logger.info(f"{update_mode} mode: deleted {len(existing_docs)} documents in {file_path.name}")
+            logger.info(f"{update_mode} mode: deleted {deleted} documents in {file_path.name}")
 
         # Add or update. Classify.
         added_ids, added_texts, added_metas = [], [], []
         updated_ids, updated_texts, updated_metas = [], [], []
         for i, doc_id in enumerate(ids):
             exists = doc_id in existing_docs
-            if exists and update_mode == UPDATE_MODE_SKIP:
-                stats[STAT_SKIPPED] += 1
+            if exists and update_mode == _UPDATE_MODE_SKIP:
+                stats[_STAT_SKIPPED] += 1
             elif exists:
                 updated_ids.append(doc_id)
                 updated_texts.append(texts[i])
@@ -596,7 +600,7 @@ class ChromaEmbeddingPipelineTextOnly:
                 documents=added_texts,
                 metadatas=added_metas,
             )
-            stats[STAT_ADDED] = len(added_ids)
+            stats[_STAT_ADDED] = len(added_ids)
 
         if updated_embeddings:
             self.collection.update(
@@ -605,18 +609,18 @@ class ChromaEmbeddingPipelineTextOnly:
                 documents=updated_texts,
                 metadatas=updated_metas,
             )
-            stats[STAT_UPDATED] = len(updated_ids)
+            stats[_STAT_UPDATED] = len(updated_ids)
 
         logger.info(
-            f"{file_path.name}: added={stats[STAT_ADDED]} "
-            f"updated={stats[STAT_UPDATED]} skipped={stats[STAT_SKIPPED]}"
+            f"{file_path.name}: added={stats[_STAT_ADDED]} "
+            f"updated={stats[_STAT_UPDATED]} skipped={stats[_STAT_SKIPPED]}"
         )
 
         # ~~TODO: Return statistics~~
         return stats
 
     
-    async def process_all_text_data(self, base_path: str, update_mode: str = UPDATE_MODE_SKIP, batch_size: int = DEFAULT_BATCH_SIZE) -> Dict[str, int]:
+    async def process_all_text_data(self, base_path: str, update_mode: str = _UPDATE_MODE_SKIP, batch_size: int = _DEFAULT_BATCH_SIZE) -> Dict[str, int]:
         """
         Process all text files and add to ChromaDB
         
@@ -631,13 +635,13 @@ class ChromaEmbeddingPipelineTextOnly:
             Statistics about processed files
         """
         stats = {
-            STAT_FILES_PROCESSED: 0,
-            STAT_DOCS_ADDED: 0,
-            STAT_DOCS_UPDATED: 0,
-            STAT_DOCS_SKIPPED: 0,
-            STAT_ERRORS: 0,
-            STAT_TOTAL_CHUNKS: 0,
-            STAT_MISSIONS: {}
+            _STAT_FILES_PROCESSED: 0,
+            _STAT_DOCS_ADDED: 0,
+            _STAT_DOCS_UPDATED: 0,
+            _STAT_DOCS_SKIPPED: 0,
+            _STAT_ERRORS: 0,
+            _STAT_TOTAL_CHUNKS: 0,
+            _STAT_MISSIONS: {}
         }
         
         # ~~TODO: Get files to process~~
@@ -651,51 +655,51 @@ class ChromaEmbeddingPipelineTextOnly:
                 file_stats = await self.add_documents_to_collection(documents, fp, update_mode, batch_size)
 
                 # ~~TODO: Update statistics~~
-                stats[STAT_FILES_PROCESSED] += 1
-                stats[STAT_DOCS_ADDED] += file_stats[STAT_ADDED]
-                stats[STAT_DOCS_UPDATED] += file_stats[STAT_UPDATED]
-                stats[STAT_DOCS_SKIPPED] += file_stats[STAT_SKIPPED]
-                stats[STAT_TOTAL_CHUNKS] += file_stats[STAT_ADDED] + file_stats[STAT_UPDATED]
+                stats[_STAT_FILES_PROCESSED] += 1
+                stats[_STAT_DOCS_ADDED] += file_stats[_STAT_ADDED]
+                stats[_STAT_DOCS_UPDATED] += file_stats[_STAT_UPDATED]
+                stats[_STAT_DOCS_SKIPPED] += file_stats[_STAT_SKIPPED]
+                stats[_STAT_TOTAL_CHUNKS] += file_stats[_STAT_ADDED] + file_stats[_STAT_UPDATED]
 
                 mission = self.extract_mission_from_path(fp)
-                mission_stats = stats[STAT_MISSIONS].setdefault(
+                mission_stats = stats[_STAT_MISSIONS].setdefault(
                     mission, 
                     {
-                        STAT_MISSION_FILES: 0,
-                        STAT_MISSION_CHUNKS: 0,
-                        STAT_MISSION_ADDED: 0,
-                        STAT_MISSION_UPDATED: 0,
-                        STAT_MISSION_SKIPPED: 0,
+                        _STAT_MISSION_FILES: 0,
+                        _STAT_MISSION_CHUNKS: 0,
+                        _STAT_MISSION_ADDED: 0,
+                        _STAT_MISSION_UPDATED: 0,
+                        _STAT_MISSION_SKIPPED: 0,
                     },
                 )
-                mission_stats[STAT_MISSION_FILES] += 1
-                mission_stats[STAT_MISSION_CHUNKS] += file_stats[STAT_ADDED] + file_stats[STAT_UPDATED]
-                mission_stats[STAT_MISSION_ADDED] += file_stats[STAT_ADDED]
-                mission_stats[STAT_MISSION_UPDATED] += file_stats[STAT_UPDATED]
-                mission_stats[STAT_MISSION_SKIPPED] += file_stats[STAT_SKIPPED]
+                mission_stats[_STAT_MISSION_FILES] += 1
+                mission_stats[_STAT_MISSION_CHUNKS] += file_stats[_STAT_ADDED] + file_stats[_STAT_UPDATED]
+                mission_stats[_STAT_MISSION_ADDED] += file_stats[_STAT_ADDED]
+                mission_stats[_STAT_MISSION_UPDATED] += file_stats[_STAT_UPDATED]
+                mission_stats[_STAT_MISSION_SKIPPED] += file_stats[_STAT_SKIPPED]
 
                 logger.info(f"Processed {fp.name}: {len(documents)} chunk(s)")                
 
             # ~~TODO: Handle errors gracefully~~
             except Exception as e:
                 logger.error(f"Error processing {fp}: {e}")
-                stats[STAT_ERRORS] += 1
+                stats[_STAT_ERRORS] += 1
         
         return stats
     
     
     def get_collection_info(self) -> Dict[str, Any]:
         """Get information about the ChromaDB collection"""
-        # TODO: Return collection name, document count, metadata
+        # ~~TODO: Return collection name, document count, metadata~~
         try:
             document_count = self.collection.count()
         except Exception as e:
             logger.error(f"Error getting collection info: {e}")
-            document_count = 'N/A'
+            document_count = _NOT_AVAILABLE
 
         info = {
-            _KEY_COLLECTION_NAME: self.collection_name,
-            _KEY_DOCUMENT_COUNT: document_count,
+            KEY_COLLECTION_NAME: self.collection_name,
+            KEY_DOCUMENT_COUNT: document_count,
             _KEY_EMBEDDING_MODEL: self.embedding_model,
             _KEY_PERSIST_DIRECTORY: self.chroma_persist_directory,
         }
@@ -715,14 +719,14 @@ class ChromaEmbeddingPipelineTextOnly:
         Returns:
             Query results
         """
-        # TODO: Perform test query and return results
+        # ~~TODO: Perform test query and return results~~
         query_embedding = self.get_embedding(query_text)
         results = self.collection.query(
             query_embeddings=[query_embedding],
             n_results=n_results,
         )
-        count = len(results[_KEY_DOCUMENTS][0]) if results.get(_KEY_DOCUMENTS) else 0
-        logger.debug(f"query_collection: {count} results for '{query_text}")
+        count = len(results[KEY_DOCUMENTS][0]) if results.get(KEY_DOCUMENTS) else 0
+        logger.debug(f"query_collection: {count} results for '{query_text}'")
 
         return results
 
@@ -778,8 +782,8 @@ def main():
     parser.add_argument('--collection-name', default='nasa_space_missions_text', help='Collection name')
     parser.add_argument('--embedding-model', default='text-embedding-3-small', help='OpenAI embedding model')
     parser.add_argument('--chunk-size', type=int, default=DOC_MAX_LEN, help='Text chunk size')
-    parser.add_argument('--chunk-overlap', type=int, default=DOC_OVERLAP_LEN, help='Chunk overlap size')
-    parser.add_argument('--batch-size', type=int, default=DEFAULT_BATCH_SIZE, help='Batch size for processing')
+    parser.add_argument('--chunk-overlap', type=int, default=_DOC_OVERLAP_LEN, help='Chunk overlap size')
+    parser.add_argument('--batch-size', type=int, default=_DEFAULT_BATCH_SIZE, help='Batch size for processing')
     parser.add_argument('--update-mode', choices=['skip', 'update', 'replace'], default='skip',
                        help='How to handle existing documents: skip, update, or replace')
     parser.add_argument('--test-query', help='Test query after processing')
@@ -817,8 +821,10 @@ def main():
     logger.info(f"Starting text data processing with update mode: {args.update_mode}")
     start_time = time.time()
     
-    stats = pipeline.process_all_text_data(args.data_path, update_mode=args.update_mode)
-    
+    stats = asyncio.run(
+        pipeline.process_all_text_data(args.data_path, update_mode=args.update_mode, batch_size=args.batch_size)
+    )
+
     end_time = time.time()
     processing_time = end_time - start_time
     
@@ -826,35 +832,36 @@ def main():
     logger.info("=" * 60)
     logger.info("PROCESSING COMPLETE")
     logger.info("=" * 60)
-    logger.info(f"Files processed: {stats['files_processed']}")
-    logger.info(f"Total chunks created: {stats['total_chunks']}")
-    logger.info(f"Documents added to collection: {stats['documents_added']}")
-    logger.info(f"Documents updated in collection: {stats['documents_updated']}")
-    logger.info(f"Documents skipped (already exist): {stats['documents_skipped']}")
-    logger.info(f"Errors: {stats['errors']}")
+    logger.info(f"Files processed: {stats[_STAT_FILES_PROCESSED]}")
+    logger.info(f"Total chunks created: {stats[_STAT_TOTAL_CHUNKS]}")
+    logger.info(f"Documents added to collection: {stats[_STAT_DOCS_ADDED]}")
+    logger.info(f"Documents updated in collection: {stats[_STAT_DOCS_UPDATED]}")
+    logger.info(f"Documents skipped (already exist): {stats[_STAT_DOCS_SKIPPED]}")
+    logger.info(f"Errors: {stats[_STAT_ERRORS]}")
     logger.info(f"Processing time: {processing_time:.2f} seconds")
     
     # Mission breakdown
     logger.info("\nMission breakdown:")
-    for mission, mission_stats in stats['missions'].items():
-        logger.info(f"  {mission}: {mission_stats['files']} files, {mission_stats['chunks']} chunks")
-        logger.info(f"    Added: {mission_stats['added']}, Updated: {mission_stats['updated']}, Skipped: {mission_stats['skipped']}")
+    for mission, mission_stats in stats[_STAT_MISSIONS].items():
+        logger.info(f"  {mission}: {mission_stats[_STAT_MISSION_FILES]} files, {mission_stats[_STAT_MISSION_CHUNKS]} chunks")
+        logger.info(f"    Added: {mission_stats[_STAT_MISSION_ADDED]}, Updated: {mission_stats[_STAT_MISSION_UPDATED]}, Skipped: {mission_stats[_STAT_MISSION_SKIPPED]}")
     
     # Collection info
     collection_info = pipeline.get_collection_info()
-    logger.info(f"\nCollection: {collection_info.get('collection_name', 'N/A')}")
-    logger.info(f"Total documents in collection: {collection_info.get('document_count', 'N/A')}")
+    logger.info(f"\nCollection: {collection_info.get(KEY_COLLECTION_NAME, _NOT_AVAILABLE)}")
+    logger.info(f"Total documents in collection: {collection_info.get(KEY_DOCUMENT_COUNT, _NOT_AVAILABLE)}")
     
     # Test query if provided
     if args.test_query:
         logger.info(f"\nTesting query: '{args.test_query}'")
         results = pipeline.query_collection(args.test_query)
-        if results and 'documents' in results:
-            logger.info(f"Found {len(results['documents'][0])} results:")
-            for i, doc in enumerate(results['documents'][0][:3]):  # Show top 3
+        if results and KEY_DOCUMENTS in results:
+            logger.info(f"Found {len(results[KEY_DOCUMENTS][0])} results:")
+            for i, doc in enumerate(results[KEY_DOCUMENTS][0][:3]):  # Show top 3
                 logger.info(f"Result {i+1}: {doc[:200]}...")
     
     logger.info("Pipeline completed successfully!")
+
 
 if __name__ == "__main__":
     main()

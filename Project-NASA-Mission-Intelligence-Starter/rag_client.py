@@ -5,16 +5,22 @@ from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
 from typing import Dict, List, Optional
 from pathlib import Path
 
-from embedding_pipeline import DEFAULT_EMBEDDING_MODEL, DOC_MAX_LEN, KEY_MISSION, KEY_SOURCE
+
+from constants import (
+    DEFAULT_EMBEDDING_MODEL, 
+    DOC_MAX_LEN,
+    KEY_COLLECTION_NAME,
+    KEY_DOCUMENT_COUNT,
+    KEY_MISSION,
+    KEY_SOURCE,
+)
 
 # Cache of (chroma_dir, collection_name) -> (collection, success, error).
 _chroma_cache: Dict[tuple[str, str], tuple[Collection, bool, str]] = {}
 
 _KEY_DIRECTORY = "directory"
-_KEY_COLLECTION_NAME = "collection_name"
 _KEY_DISPLAY_NAME = "display_name"
 _KEY_DOCUMENT_CATEGORY = "document_category"
-_KEY_DOCUMENT_COUNT = "document_count"
 _KEY_EQ = "$eq"
 
 _STRING_ELLIPSIS = "..."
@@ -61,9 +67,9 @@ def discover_chroma_backends() -> Dict[str, Dict[str, str]]:
                 display_name = f"{c.name} ({count} docs)"
                 backends[coll_id] = {
                     _KEY_DIRECTORY: str(entry),
-                    _KEY_COLLECTION_NAME: c.name,
+                    KEY_COLLECTION_NAME: c.name,
                     _KEY_DISPLAY_NAME: display_name,
-                    _KEY_DOCUMENT_COUNT: count,
+                    KEY_DOCUMENT_COUNT: count,
                 }
 
         # ~~TODO: Handle connection or access errors gracefully~~
@@ -75,9 +81,9 @@ def discover_chroma_backends() -> Dict[str, Dict[str, str]]:
             coll_id = f"{entry.name}/unavailable"
             backends[coll_id] = {
                 _KEY_DIRECTORY: str(entry),
-                _KEY_COLLECTION_NAME: "",
+                KEY_COLLECTION_NAME: "",
                 _KEY_DISPLAY_NAME: f"{entry.name} (unavailable: {error_short})",
-                _KEY_DOCUMENT_COUNT: 0,
+                KEY_DOCUMENT_COUNT: 0,
             }
     # ~~TODO: Return complete backends dictionary with all discovered collections~~
     return backends
