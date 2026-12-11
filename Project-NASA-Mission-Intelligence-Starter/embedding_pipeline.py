@@ -13,20 +13,51 @@ Supported data sources:
 - Challenger transcribed audio data (text files only)
 """
 
-import os
-import json
+import asyncio
 import logging
 from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple
 import chromadb
 from chromadb.config import Settings
-import openai
-from openai import OpenAI
-import hashlib
 import time
 from datetime import datetime
 import argparse
-from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
+
+from llm_client import get_client
+
+
+_KEY_CHUNK_INDEX = "chunk_index"
+_KEY_IDS = "ids"
+
+KEY_MISSION = "mission"
+KEY_SOURCE = "source"
+
+STAT_ADDED = "added"
+STAT_DOCS_ADDED = "documents_added"
+STAT_DOCS_UPDATED = "documents_updated",
+STAT_DOCS_SKIPPED = "documents_skipped"
+STAT_ERRORS = "errors"
+STAT_FILES_PROCESSED = "files_processed"
+STAT_MISSION_ADDED = "added"
+STAT_MISSION_CHUNKS = "chunks"
+STAT_MISSION_FILES = "files"
+STAT_MISSION_SKIPPED = "skipped"
+STAT_MISSION_UPDATED = "updated"
+STAT_MISSIONS = "missions"
+STAT_SKIPPED = "skipped"
+STAT_TOTAL_CHUNKS = "total_chunks"
+STAT_UPDATED = "updated"
+
+UPDATE_MODE_REPLACE = "replace"
+UPDATE_MODE_SKIP = "skip"
+UPDATE_MODE_UPDATE = "update"
+
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
+DOC_OVERLAP_LEN = 200
+DOC_MAX_LEN = 1000
+DEFAULT_BATCH_SIZE = 100
+EMBED_CONCURRENCY = 4
+SENTENCE_SEPARATORS = ('. ', '.\n', '! ', '? ')
 
 
 # Configure logging
@@ -41,8 +72,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
-
 class ChromaEmbeddingPipelineTextOnly:
     """Pipeline for creating ChromaDB collections with OpenAI embeddings - Text files only"""
     
@@ -51,8 +80,8 @@ class ChromaEmbeddingPipelineTextOnly:
                  chroma_persist_directory: str = "./chroma_db",
                  collection_name: str = "nasa_space_missions_text",
                  embedding_model: str = DEFAULT_EMBEDDING_MODEL,
-                 chunk_size: int = 1000,
-                 chunk_overlap: int = 200):
+                 chunk_size: int = DOC_MAX_LEN,
+                 chunk_overlap: int = DOC_OVERLAP_LEN):
         """
         Initialize the embedding pipeline
         
@@ -64,10 +93,34 @@ class ChromaEmbeddingPipelineTextOnly:
             chunk_size: Maximum size of text chunks
             chunk_overlap: Overlap between chunks
         """
-        # TODO: Initialize OpenAI client
-        # TODO: Store configuration parameters
-        # TODO: Initialize ChromaDB client
-        # TODO: Create or get collection
+        # ~~TODO: Store configuration parameters~~
+        self.openai_api_key = openai_api_key
+        self.chroma_persist_directory = chroma_persist_directory
+        self.collection_name = collection_name
+        self.embedding_model = embedding_model
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+
+        # ~~TODO: Initialize OpenAI client~~
+        self.client = get_client(self.openai_api_key)
+
+        # ~~TODO: Initialize ChromaDB client~~
+        self.chroma_client = chromadb.PersistentClient(
+            path=self.chroma_persist_directory,
+            settings=Settings(),
+        )
+
+        # ~~TODO: Create or get collection~~
+        self.collection = self.chroma_client.get_or_create_collection(
+            name=self.collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )
+
+        logger.info(
+            f"Initialized pipeline: collection='{self.collection_name}' "
+            f"path='{self.chroma_persist_directory}' model='{self.embedding_model}'"
+        )
+
     
     def chunk_text(self, text: str, metadata: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
         """
@@ -80,11 +133,42 @@ class ChromaEmbeddingPipelineTextOnly:
         Returns:
             List of (chunk_text, chunk_metadata) tuples
         """
-        # TODO: Handle short texts that don't need chunking
-        # TODO: Implement chunking logic with overlap
-        # TODO: Try to break at sentence boundaries
-        # TODO: Create metadata for each chunk
-        pass
+        text = text.strip()
+        if not text:
+            return []
+        
+        # ~~TODO: Handle short texts that don't need chunking~~
+        if len(text) <= self.chunk_size:
+            return [(text, {**metadata, _KEY_CHUNK_INDEX: 0})]
+        
+        # ~~TODO: Implement chunking logic with overlap~~
+        chunks: List[Tuple[str, Dict[str, Any]]] = []
+        start = 0
+        while start < len(text):
+            end = min(start + self.chunk_size, len(text))
+
+            # ~~TODO: Try to break at sentence boundaries~~
+            if end < len(text):
+                window = text[start:end]
+                min_pos = len(window) // 2
+                for sep in SENTENCE_SEPARATORS:
+                    pos = window.rfind(sep, min_pos)
+                    if pos != -1:
+                        end = start + pos + len(sep)
+                        break
+                
+            # ~~TODO: Create metadata for each chunk~~
+            chunk = text[start:end].strip()
+            if chunk:
+                chunks.append((chunk, {**metadata, _KEY_CHUNK_INDEX: len(chunks)}))
+
+            if end >= len(text):
+                break
+            start = end - self.chunk_overlap
+
+        logger.debug(f"chunk_text: {len(text)} chars -> {len(chunks)} chunk(s)")
+        return chunks
+
     
     def check_document_exists(self, doc_id: str) -> bool:
         """
@@ -96,9 +180,18 @@ class ChromaEmbeddingPipelineTextOnly:
         Returns:
             True if document exists, False otherwise
         """
-        # TODO: Query collection for document ID
-        # TODO: Return True if exists, False otherwise
-        pass
+        try:
+            # ~~TODO: Query collection for document ID~~
+            result = self.collection.get(ids=[doc_id])
+
+            # ~~TODO: Return True if exists, False otherwise~~
+            exists = bool(result.get(_KEY_IDS))
+            logger.debug(f"check_document_exists: {doc_id} -> {exists}")
+            return exists
+        except Exception as e:
+            logger.error(f"Error checking document existence for {doc_id}: {e}")
+            return False
+
     
     def update_document(self, doc_id: str, text: str, metadata: Dict[str, Any]) -> bool:
         """
@@ -128,6 +221,7 @@ class ChromaEmbeddingPipelineTextOnly:
         except Exception as e:
             logger.error(f"Error updating document {doc_id}: {e}")
             return False
+
     
     def delete_documents_by_source(self, source_pattern: str) -> int:
         """
@@ -160,6 +254,7 @@ class ChromaEmbeddingPipelineTextOnly:
         except Exception as e:
             logger.error(f"Error deleting documents by source: {e}")
             return 0
+
     
     def get_file_documents(self, file_path: Path) -> List[str]:
         """
@@ -190,7 +285,45 @@ class ChromaEmbeddingPipelineTextOnly:
         except Exception as e:
             logger.error(f"Error getting file documents: {e}")
             return []
-    
+
+
+    async def embed_texts(self, texts: List[str], batch_size: int = DEFAULT_BATCH_SIZE) -> List[List[float]]:
+        """
+        Embed many texts with batched, concurrent calls to the async client.
+
+        Texts are split into batches of EMBED_BATCH_SIZE with at most
+        EMBED_CONCURRENCY requests in flight. Order of returned vectors
+        matches the order of texts.
+
+        Args:
+            texts = Texts to embed
+        
+        Returns:
+            List of embedding vectors, one per input text
+        """
+        if not texts:
+            return []
+
+        semaphore = asyncio.Semaphore(EMBED_CONCURRENCY)
+        async def _embed_batch(batch: List[str]) -> List[List[float]]:
+            async with semaphore:
+                response = await self.client.embeddings.create(
+                    model=self.embedding_model,
+                    input=batch,
+                )
+            return [item.embedding for item in response.data]
+
+        # ~~TODO: Process documents in batches~~ (from add_documents_to_collection())
+        batches = [texts[i:i + batch_size] for i in range(0, len(texts), batch_size)]
+        logger.debug(
+            f"Embedding {len(texts)} text(s) in {len(batches)} batch(es),"
+            f"concurrency={EMBED_CONCURRENCY}"
+        )
+        batch_results = await asyncio.gather(*[_embed_batch(b) for b in batches])
+
+        return [embedding for batch in batch_results for embedding in batch]
+
+
     def get_embedding(self, text: str) -> List[float]:
         """
         Get OpenAI embedding for text
@@ -201,20 +334,29 @@ class ChromaEmbeddingPipelineTextOnly:
         Returns:
             Embedding vector
         """
-        # TODO: Call OpenAI embeddings API
-        # TODO: Return embedding vector
-        # TODO: Add error handling
-        pass
+        # ~~TODO: Call OpenAI embeddings API~~
+        # ~~TODO: Return embedding vector~~
+        # ~~TODO: Add error handling~~
+        try:
+            return asyncio.run(self.embed_texts([text]))[0]
+        except Exception as e:
+            logger.error(f"Error getting embedding: {e}")
+            raise
+
 
     def generate_document_id(self, file_path: Path, metadata: Dict[str, Any]) -> str:
         """
         Generate stable document ID based on file path and chunk position
         This allows for document updates without changing IDs
         """
-        # TODO: Create consistent ID format
-        # TODO: Use mission, source, and chunk_index
+        # ~~TODO: Create consistent ID format~~
+        # ~~TODO: Use mission, source, and chunk_index~~
         # Format: mission_source_chunk_0001
-        pass
+        mission = metadata.get(KEY_MISSION) or self.extract_mission_from_path(file_path)
+        source = metadata.get(KEY_SOURCE) or file_path.stem
+        chunk_index = metadata(_KEY_CHUNK_INDEX, 0)
+        return f"{mission}_{source}_chunk_{chunk_index:04d}"
+
     
     def process_text_file(self, file_path: Path) -> List[Tuple[str, Dict[str, Any]]]:
         """
@@ -251,7 +393,8 @@ class ChromaEmbeddingPipelineTextOnly:
         except Exception as e:
             logger.error(f"Error processing text file {file_path}: {e}")
             return []
-    
+
+
     def extract_mission_from_path(self, file_path: Path) -> str:
         """Extract mission name from file path"""
         path_str = str(file_path).lower()
@@ -263,7 +406,8 @@ class ChromaEmbeddingPipelineTextOnly:
             return 'challenger'
         else:
             return 'unknown'
-    
+
+
     def extract_data_type_from_path(self, file_path: Path) -> str:
         """Extract data type from file path"""
         path_str = str(file_path).lower()
@@ -277,7 +421,8 @@ class ChromaEmbeddingPipelineTextOnly:
             return 'flight_plan'
         else:
             return 'document'
-    
+
+
     def extract_document_category_from_filename(self, filename: str) -> str:
         """Extract document category from filename for better organization"""
         filename_lower = filename.lower()
@@ -309,7 +454,8 @@ class ChromaEmbeddingPipelineTextOnly:
             return 'complete_document'
         else:
             return 'general_document'
-    
+
+
     def scan_text_files_only(self, base_path: str) -> List[Path]:
         """
         Scan data directories for text files only (avoiding JSON duplicates)
@@ -363,10 +509,14 @@ class ChromaEmbeddingPipelineTextOnly:
             logger.info(f"  {mission}: {count} files")
         
         return filtered_files
-    
-    def add_documents_to_collection(self, documents: List[Tuple[str, Dict[str, Any]]], 
-                                   file_path: Path, batch_size: int = 50, 
-                                   update_mode: str = 'skip') -> Dict[str, int]:
+
+
+    async def add_documents_to_collection(
+        self,
+        documents: List[Tuple[str, Dict[str, Any]]],
+        file_path: Path, update_mode: str = UPDATE_MODE_SKIP,
+        batch_size: int = DEFAULT_BATCH_SIZE, 
+    ) -> Dict[str, int]:
         """
         Add documents to ChromaDB collection in batches with update handling
         
@@ -383,22 +533,85 @@ class ChromaEmbeddingPipelineTextOnly:
             Dictionary with counts of added, updated, and skipped documents
         """
         if not documents:
-            return {'added': 0, 'updated': 0, 'skipped': 0}
+            return {STAT_ADDED: 0, STAT_UPDATED: 0, STAT_SKIPPED: 0}
         
-        stats = {'added': 0, 'updated': 0, 'skipped': 0}
+        stats = {STAT_ADDED: 0, STAT_UPDATED: 0, STAT_SKIPPED: 0}
         
-        # TODO: Handle different update modes (skip, update, replace)
-        # TODO: Process documents in batches
-        # TODO: For each document:
-        #   - Generate document ID
-        #   - Check if exists
-        #   - Get embedding
-        #   - Add or update in collection
-        # TODO: Return statistics
+        # ~~TODO: Handle different update modes (skip, update, replace)~~
+        ids = []
+        texts = []
+        metadatas = []
 
+        # ~~TODO: For each document:~~
+        # ~~  - Generate document ID~~
+        for text, metadata in documents:
+            ids.append(self.generate_document_id(file_path, metadata))
+            texts.append(text)
+            metadatas.append(metadata)
+
+        # ~~  - Check if exists~~
+        existing_docs = set(self.collection.get(ids=ids)[_KEY_IDS]) if ids else set()
+
+        # "replace" clears existing documents in file path.
+        if update_mode == UPDATE_MODE_REPLACE and existing_docs:
+            self.collection.delete(ids=list(existing_docs))
+            existing_docs = set()
+            logger.info(f"{update_mode} mode: deleted {len(existing_docs)} documents in {file_path.name}")
+
+        # Add or update. Classify.
+        added_ids, added_texts, added_metas = [], [], []
+        updated_ids, updated_texts, updated_metas = [], [], []
+        for i, doc_id in enumerate(ids):
+            exists = doc_id in existing_docs
+            if exists and update_mode == UPDATE_MODE_SKIP:
+                stats[STAT_SKIPPED] += 1
+            elif exists:
+                updated_ids.append(doc_id)
+                updated_texts.append(texts[i])
+                updated_metas.append(metadatas[i])
+            else:
+                added_ids.append(doc_id)
+                added_texts.append(texts[i])
+                added_metas.append(metadatas[i])
+
+        # ~~  - Get embedding~~
+        # ~~TODO: Process documents in batches (batching handled by embed_texts())~~
+        added_embeddings, updated_embeddings = [], []
+        if added_texts:
+            added_embeddings = await self.embed_texts(added_texts, batch_size)
+
+        if updated_texts:
+            updated_embeddings = await self.embed_texts(updated_texts, batch_size)
+
+        # ~~  - Add or update in collection~~
+        if added_embeddings:
+            self.collection.add(
+                ids=added_ids,
+                embeddings=added_embeddings,
+                documents=added_texts,
+                metadatas=added_metas,
+            )
+            stats[STAT_ADDED] = len(added_ids)
+
+        if updated_embeddings:
+            self.collection.update(
+                ids=updated_ids,
+                embeddings=updated_embeddings,
+                documents=updated_texts,
+                metadatas=updated_metas,
+            )
+            stats[STAT_UPDATED] = len(updated_ids)
+
+        logger.info(
+            f"{file_path.name}: added={stats[STAT_ADDED]} "
+            f"updated={stats[STAT_UPDATED]} skipped={stats[STAT_SKIPPED]}"
+        )
+
+        # ~~TODO: Return statistics~~
         return stats
+
     
-    def process_all_text_data(self, base_path: str, update_mode: str = 'skip') -> Dict[str, int]:
+    async def process_all_text_data(self, base_path: str, update_mode: str = UPDATE_MODE_SKIP, batch_size: int = DEFAULT_BATCH_SIZE) -> Dict[str, int]:
         """
         Process all text files and add to ChromaDB
         
@@ -413,22 +626,58 @@ class ChromaEmbeddingPipelineTextOnly:
             Statistics about processed files
         """
         stats = {
-            'files_processed': 0,
-            'documents_added': 0,
-            'documents_updated': 0,
-            'documents_skipped': 0,
-            'errors': 0,
-            'total_chunks': 0,
-            'missions': {}
+            STAT_FILES_PROCESSED: 0,
+            STAT_DOCS_ADDED: 0,
+            STAT_DOCS_UPDATED: 0,
+            STAT_DOCS_SKIPPED: 0,
+            STAT_ERRORS: 0,
+            STAT_TOTAL_CHUNKS: 0,
+            STAT_MISSIONS: {}
         }
         
-        # TODO: Get files to process
-        # TODO: Loop through each file
-        # TODO: Process file and add to collection
-        # TODO: Update statistics
-        # TODO: Handle errors gracefully
+        # ~~TODO: Get files to process~~
+        file_paths = self.scan_text_files_only(base_path)
+
+        # ~~TODO: Loop through each file~~
+        for fp in file_paths:
+            try:
+                # ~~TODO: Process file and add to collection~~
+                documents = self.process_text_file(fp)
+                file_stats = await self.add_documents_to_collection(documents, fp, update_mode, batch_size)
+
+                # ~~TODO: Update statistics~~
+                stats[STAT_FILES_PROCESSED] += 1
+                stats[STAT_DOCS_ADDED] += file_stats[STAT_ADDED]
+                stats[STAT_DOCS_UPDATED] += file_stats[STAT_UPDATED]
+                stats[STAT_DOCS_SKIPPED] += file_stats[STAT_SKIPPED]
+                stats[STAT_TOTAL_CHUNKS] += file_stats[STAT_ADDED] + file_stats[STAT_UPDATED]
+
+                mission = self.extract_mission_from_path(fp)
+                mission_stats = stats[STAT_MISSIONS].setdefault(
+                    mission, 
+                    {
+                        STAT_MISSION_FILES: 0,
+                        STAT_MISSION_CHUNKS: 0,
+                        STAT_MISSION_ADDED: 0,
+                        STAT_MISSION_UPDATED: 0,
+                        STAT_MISSION_SKIPPED: 0,
+                    },
+                )
+                mission_stats[STAT_MISSION_FILES] += 1
+                mission_stats[STAT_MISSION_CHUNKS] += file_stats[STAT_ADDED] + file_stats[STAT_UPDATED]
+                mission_stats[STAT_MISSION_ADDED] += file_stats[STAT_ADDED]
+                mission_stats[STAT_MISSION_UPDATED] += file_stats[STAT_UPDATED]
+                mission_stats[STAT_MISSION_SKIPPED] += file_stats[STAT_SKIPPED]
+
+                logger.info(f"Processed {fp.name}: {len(documents)} chunk(s)")                
+
+            # ~~TODO: Handle errors gracefully~~
+            except Exception as e:
+                logger.error(f"Error processing {fp}: {e}")
+                stats[STAT_ERRORS] += 1
         
         return stats
+    
     
     def get_collection_info(self) -> Dict[str, Any]:
         """Get information about the ChromaDB collection"""
@@ -499,9 +748,9 @@ def main():
     parser.add_argument('--chroma-dir', default='./chroma_db_openai', help='ChromaDB persist directory')
     parser.add_argument('--collection-name', default='nasa_space_missions_text', help='Collection name')
     parser.add_argument('--embedding-model', default='text-embedding-3-small', help='OpenAI embedding model')
-    parser.add_argument('--chunk-size', type=int, default=500, help='Text chunk size')
-    parser.add_argument('--chunk-overlap', type=int, default=100, help='Chunk overlap size')
-    parser.add_argument('--batch-size', type=int, default=50, help='Batch size for processing')
+    parser.add_argument('--chunk-size', type=int, default=DOC_MAX_LEN, help='Text chunk size')
+    parser.add_argument('--chunk-overlap', type=int, default=DOC_OVERLAP_LEN, help='Chunk overlap size')
+    parser.add_argument('--batch-size', type=int, default=DEFAULT_BATCH_SIZE, help='Batch size for processing')
     parser.add_argument('--update-mode', choices=['skip', 'update', 'replace'], default='skip',
                        help='How to handle existing documents: skip, update, or replace')
     parser.add_argument('--test-query', help='Test query after processing')
