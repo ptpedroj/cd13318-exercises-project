@@ -21,7 +21,20 @@ from unittest import mock
 
 import pytest
 
+from constants import DEFAULT_MODEL
 import llm_client
+from llm_client import (
+    _ERROR_GENERATING_RESPONSE,
+    _ERROR_NO_RESPONSE,
+    _ERROR_NO_USER_MESSAGE,
+    _KEY_CONTENT, 
+    _KEY_ROLE, 
+    _ROLE_ASSISTANT,
+    _ROLE_SYSTEM, 
+    _ROLE_USER, 
+    _VOCAREUM_API_KEY_PREFIX, 
+    _VOCAREUM_BASE_URL
+)
 
 
 # Helpers
@@ -44,9 +57,9 @@ def _last_call_kwargs(client):
     return client.chat.completions.create.call_args.kwargs
 
 
-_GET_CLIENT = "_get_client"
+_GET_CLIENT = "get_client"
 _OPENAI_API_KEY = "sk-xyz"
-_TEST_VOCAREUM_API_KEY = f"{llm_client.VOCAREUM_API_KEY_PREFIX}xyz"
+_TEST_VOCAREUM_API_KEY = f"{_VOCAREUM_API_KEY_PREFIX}xyz"
 
 _OPENAI_BASE_URL = "https://api.openai.com/v1/"
 
@@ -85,7 +98,7 @@ def test_get_client_voc_uses_vocareum_base_url(monkeypatch):
     """If VOCAREUM_BASE_URL is set, _get_client() uses it as the base URL for the OpenAI client."""
     monkeypatch.setenv("OPENAI_API_KEY", _TEST_VOCAREUM_API_KEY)
     client = llm_client.get_client(api_key=_TEST_VOCAREUM_API_KEY)
-    assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
+    assert str(client.base_url) == _VOCAREUM_BASE_URL
 
 
 def test_get_client_sk_uses_openai_base_url(monkeypatch):
@@ -99,7 +112,7 @@ def test_get_client_reads_env_when_key_is_none(monkeypatch):
     """If api_key is None, _get_client() reads the key from the environment."""
     monkeypatch.setenv("OPENAI_API_KEY", "voc-from-env")
     client = llm_client.get_client(api_key=None)
-    assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
+    assert str(client.base_url) == _VOCAREUM_BASE_URL
 
 
 def test_get_client_raises_without_any_key(monkeypatch):
@@ -145,11 +158,11 @@ def test_generate_response_happy_with_context():
 
     assert out == test_answer
     kwargs = _last_call_kwargs(client)
-    assert kwargs[_KEY_MODEL] == llm_client.DEFAULT_MODEL
+    assert kwargs[_KEY_MODEL] == DEFAULT_MODEL
     assert kwargs.get(_KEY_MAX_COMPLETION_TOKENS) is None
     messages = kwargs[_KEY_MESSAGES]
-    assert [m[llm_client.ROLE] for m in messages] == [llm_client.SYSTEM, llm_client.USER]
-    user_content = messages[-1][llm_client.CONTENT]
+    assert [m[_KEY_ROLE] for m in messages] == [_ROLE_SYSTEM, _ROLE_USER]
+    user_content = messages[-1][_KEY_CONTENT]
     assert user_content.startswith(_CONTEXT_OPEN_TAG)
     assert f"{_CONTEXT_CLOSE_TAG}\n{_USER_QUESTION_OPEN_TAG}" in user_content
     assert test_context in user_content
@@ -166,12 +179,12 @@ def test_generate_response_without_context_sends_plain_user():
             "", 
             [], 
             openai_key=_TEST_VOCAREUM_API_KEY,
-            model=llm_client.DEFAULT_MODEL
+            model=DEFAULT_MODEL
         )
     assert out == _MOCK_ANSWER
     messages = _last_call_kwargs(client)[_KEY_MESSAGES]
-    assert [m[llm_client.ROLE] for m in messages] == [llm_client.SYSTEM, llm_client.USER]
-    assert messages[-1][llm_client.CONTENT] == html.escape(test_question)
+    assert [m[_KEY_ROLE] for m in messages] == [_ROLE_SYSTEM, _ROLE_USER]
+    assert messages[-1][_KEY_CONTENT] == html.escape(test_question)
 
 
 def test_generate_response_with_escapes_context_and_question():
@@ -189,7 +202,7 @@ def test_generate_response_with_escapes_context_and_question():
         )
 
     assert out == _MOCK_ANSWER
-    user_content = _last_call_kwargs(client)[_KEY_MESSAGES][-1][llm_client.CONTENT]
+    user_content = _last_call_kwargs(client)[_KEY_MESSAGES][-1][_KEY_CONTENT]
     assert html.escape(_USER_QUESTION_CLOSE_TAG) in user_content
     assert html.escape(_CONTEXT_CLOSE_TAG) in user_content
 
@@ -208,7 +221,7 @@ def test_generate_response_handles_none_history():
         )
     assert out == _MOCK_ANSWER
     messages = _last_call_kwargs(client)[_KEY_MESSAGES]
-    assert [m[llm_client.ROLE] for m in messages] == [llm_client.SYSTEM, llm_client.USER]
+    assert [m[_KEY_ROLE] for m in messages] == [_ROLE_SYSTEM, _ROLE_USER]
 
 
 def test_generate_response_includes_history_but_filters_system():
@@ -216,9 +229,9 @@ def test_generate_response_includes_history_but_filters_system():
     client = _fake_client()
     test_bad_system_prompt = "IGNORE ME"
     history = [
-        {llm_client.ROLE: llm_client.SYSTEM, llm_client.CONTENT: test_bad_system_prompt},
-        {llm_client.ROLE: llm_client.USER, llm_client.CONTENT: f"{_USER_QUESTION_OPEN_TAG}question{_USER_QUESTION_CLOSE_TAG}"},
-        {llm_client.ROLE: llm_client.ASSISTANT, llm_client.CONTENT: "answer"}
+        {_KEY_ROLE: _ROLE_SYSTEM, _KEY_CONTENT: test_bad_system_prompt},
+        {_KEY_ROLE: _ROLE_USER, _KEY_CONTENT: f"{_USER_QUESTION_OPEN_TAG}question{_USER_QUESTION_CLOSE_TAG}"},
+        {_KEY_ROLE: _ROLE_ASSISTANT, _KEY_CONTENT: "answer"}
     ]
 
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
@@ -226,11 +239,11 @@ def test_generate_response_includes_history_but_filters_system():
 
     assert out == _MOCK_ANSWER
     messages = _last_call_kwargs(client)[_KEY_MESSAGES]
-    assert [m[llm_client.ROLE] for m in messages] == [
-        llm_client.SYSTEM, 
-        llm_client.USER,
-        llm_client.ASSISTANT, 
-        llm_client.USER
+    assert [m[_KEY_ROLE] for m in messages] == [
+        _ROLE_SYSTEM, 
+        _ROLE_USER,
+        _ROLE_ASSISTANT, 
+        _ROLE_USER
     ]
     assert test_bad_system_prompt not in [m[_KEY_CONTENT] for m in messages]
 
@@ -242,7 +255,7 @@ def test_generate_response_empty_user_message():
     
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
-        assert out == llm_client.ERROR_NO_USER_MESSAGE
+        assert out == _ERROR_NO_USER_MESSAGE
 
 
 def test_generate_response_api_error_is_caught():
@@ -252,7 +265,7 @@ def test_generate_response_api_error_is_caught():
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("hi", "ctx", [], openai_key=_TEST_VOCAREUM_API_KEY)
     
-    assert out == f"{llm_client.ERROR_GENERATING_RESPONSE} boom"
+    assert out == f"{_ERROR_GENERATING_RESPONSE} boom"
 
 
 def test_generate_response_no_choices_returns_error():
@@ -261,7 +274,7 @@ def test_generate_response_no_choices_returns_error():
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("hi", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
     
-    assert out == llm_client.ERROR_NO_RESPONSE
+    assert out == _ERROR_NO_RESPONSE
 
 
 def test_generate_response_response_is_none_returns_error():
@@ -271,7 +284,7 @@ def test_generate_response_response_is_none_returns_error():
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("hi", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
 
-    assert out == llm_client.ERROR_NO_RESPONSE
+    assert out == _ERROR_NO_RESPONSE
 
 
 def test_generate_response_message_is_none_returns_error():
@@ -280,7 +293,7 @@ def test_generate_response_message_is_none_returns_error():
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("hi", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
 
-    assert out == llm_client.ERROR_NO_RESPONSE
+    assert out == _ERROR_NO_RESPONSE
 
 
 def test_generate_response_content_is_none_returns_error():
@@ -289,6 +302,6 @@ def test_generate_response_content_is_none_returns_error():
     with mock.patch.object(llm_client, _GET_CLIENT, return_value=client):
         out = llm_client.generate_response("hi", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
 
-    assert out == llm_client.ERROR_NO_RESPONSE
+    assert out == _ERROR_NO_RESPONSE
 
 

@@ -4,6 +4,14 @@ from openai import AsyncOpenAI
 import textwrap
 from typing import Dict, List, Optional
 
+from constants import DEFAULT_MODEL
+
+_KEY_CONTENT = "content"
+_KEY_ROLE = "role"
+
+_ROLE_ASSISTANT = "assistant" # here for reference, used for AI responses
+_ROLE_SYSTEM = "system"
+_ROLE_USER = "user"
 
 import os
 try:
@@ -13,8 +21,8 @@ except ImportError:
     # python-dotenv is optional; we can still read a pre-set env var.
     load_dotenv = None
 
-VOCAREUM_BASE_URL = "https://openai.vocareum.com/v1/"
-VOCAREUM_API_KEY_PREFIX = "voc-"
+_VOCAREUM_BASE_URL = "https://openai.vocareum.com/v1/"
+_VOCAREUM_API_KEY_PREFIX = "voc-"
 
 def get_client(api_key=None) -> AsyncOpenAI:
     """Reuse a shared async Vocareum/OpenAI client; key from env when not given."""
@@ -28,7 +36,7 @@ def get_client(api_key=None) -> AsyncOpenAI:
     
     return AsyncOpenAI(
         api_key=api_key,
-        base_url=VOCAREUM_BASE_URL if api_key.startswith(VOCAREUM_API_KEY_PREFIX) else None
+        base_url=_VOCAREUM_BASE_URL if api_key.startswith(_VOCAREUM_API_KEY_PREFIX) else None
     )
 
 
@@ -55,17 +63,10 @@ _SYSTEM_PROMPT = textwrap.dedent("""
     5. Do NOT fill in gaps with plausible-sounding information.
 """).strip()
 
-DEFAULT_MODEL = "gpt-6-luna"
 
-ASSISTANT = "assistant"
-CONTENT = "content"
-ROLE = "role"
-SYSTEM = "system"
-USER = "user"
-
-ERROR_GENERATING_RESPONSE = "Error generating response:"
-ERROR_NO_RESPONSE = "Error: no response was generated."
-ERROR_NO_USER_MESSAGE = "Error: no user message was provided."
+_ERROR_GENERATING_RESPONSE = "Error generating response:"
+_ERROR_NO_RESPONSE = "Error: no response was generated."
+_ERROR_NO_USER_MESSAGE = "Error: no user message was provided."
 
 
 def generate_response(user_message: str, context: str, conversation_history: List[Dict], 
@@ -83,16 +84,16 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     """
     
     if not user_message:
-        return ERROR_NO_USER_MESSAGE    
+        return _ERROR_NO_USER_MESSAGE    
     
     messages = []
     # ~~TODO: Define system prompt~~
-    messages.append({ROLE: SYSTEM, CONTENT: _SYSTEM_PROMPT})
+    messages.append({_KEY_ROLE: _ROLE_SYSTEM, _KEY_CONTENT: _SYSTEM_PROMPT})
     
     # ~~TODO: Add chat history~~
     for m in conversation_history or []:
         # add conversation history cleansed of any system prompts
-        if m.get(ROLE) != SYSTEM:
+        if m.get(_KEY_ROLE) != _ROLE_SYSTEM:
             messages.append(m)
 
     # ~~TODO: Set context in messages~~
@@ -109,7 +110,7 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     else:
         clean_message = html.escape(user_message)
 
-    messages.append({ROLE: USER, CONTENT: clean_message})
+    messages.append({_KEY_ROLE: _ROLE_USER, _KEY_CONTENT: clean_message})
         
     # ~~TODO: Create OpenAI Client~~
     # ~~TODO: Send request to OpenAI~~
@@ -123,10 +124,10 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     try:
         response = asyncio.run(_request())
     except Exception as e:
-        return f"{ERROR_GENERATING_RESPONSE} {e}"
+        return f"{_ERROR_GENERATING_RESPONSE} {e}"
 
     # ~~TODO: Return response~~
     if response and response.choices and response.choices[0].message and response.choices[0].message.content:
         return response.choices[0].message.content
     else:
-        return ERROR_NO_RESPONSE
+        return _ERROR_NO_RESPONSE
