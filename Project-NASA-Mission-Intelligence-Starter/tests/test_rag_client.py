@@ -37,8 +37,6 @@ from rag_client import (
     _STRING_UNKNOWN,
     _STRING_UNKNOWN_SOURCE,
 )
-import embedding_pipeline # for the DEFAULT_EMBEDDING_MODEL constant
-
 
 # Helpers
 
