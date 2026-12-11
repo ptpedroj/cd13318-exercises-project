@@ -69,7 +69,7 @@ _ERROR_NO_RESPONSE = "Error: no response was generated."
 _ERROR_NO_USER_MESSAGE = "Error: no user message was provided."
 
 
-def generate_response(user_message: str, context: str, conversation_history: List[Dict], 
+def generate_response(user_message: str, context: str, conversation_history: Optional[List[Dict]], 
                       openai_key: Optional[str] = None, model: str = DEFAULT_MODEL) -> str:
     """Generate response using OpenAI with context"""
     """
