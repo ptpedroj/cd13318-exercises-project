@@ -28,6 +28,11 @@ from llm_client import get_client
 
 _KEY_CHUNK_INDEX = "chunk_index"
 _KEY_IDS = "ids"
+_KEY_COLLECTION_NAME = "collection_name"
+_KEY_DOCUMENT_COUNT = "document_count"
+_KEY_DOCUMENTS = 'documents'
+_KEY_EMBEDDING_MODEL = "embedding_model"
+_KEY_PERSIST_DIRECTORY = "persist_directory"
 
 KEY_MISSION = "mission"
 KEY_SOURCE = "source"
@@ -682,7 +687,22 @@ class ChromaEmbeddingPipelineTextOnly:
     def get_collection_info(self) -> Dict[str, Any]:
         """Get information about the ChromaDB collection"""
         # TODO: Return collection name, document count, metadata
-        pass
+        try:
+            document_count = self.collection.count()
+        except Exception as e:
+            logger.error(f"Error getting collection info: {e}")
+            document_count = 'N/A'
+
+        info = {
+            _KEY_COLLECTION_NAME: self.collection_name,
+            _KEY_DOCUMENT_COUNT: document_count,
+            _KEY_EMBEDDING_MODEL: self.embedding_model,
+            _KEY_PERSIST_DIRECTORY: self.chroma_persist_directory,
+        }
+        logger.debug(f"Collection info: {info}")
+
+        return info
+
     
     def query_collection(self, query_text: str, n_results: int = 5) -> Dict[str, Any]:
         """
@@ -696,8 +716,17 @@ class ChromaEmbeddingPipelineTextOnly:
             Query results
         """
         # TODO: Perform test query and return results
-        pass
-    
+        query_embedding = self.get_embedding(query_text)
+        results = self.collection.query(
+            query_embeddings=[query_embedding],
+            n_results=n_results,
+        )
+        count = len(results[_KEY_DOCUMENTS][0]) if results.get(_KEY_DOCUMENTS) else 0
+        logger.debug(f"query_collection: {count} results for '{query_text}")
+
+        return results
+
+
     def get_collection_stats(self) -> Dict[str, Any]:
         """Get detailed statistics about the collection"""
         try:
@@ -744,7 +773,7 @@ def main():
     """Main function"""
     parser = argparse.ArgumentParser(description='ChromaDB Embedding Pipeline for NASA Data')
     parser.add_argument('--data-path', default='.', help='Path to data directories')
-    parser.add_argument('--openai-key', required=True, help='OpenAI API key')
+    parser.add_argument('--openai-key', help='OpenAI API key; default reads from environment variables')
     parser.add_argument('--chroma-dir', default='./chroma_db_openai', help='ChromaDB persist directory')
     parser.add_argument('--collection-name', default='nasa_space_missions_text', help='Collection name')
     parser.add_argument('--embedding-model', default='text-embedding-3-small', help='OpenAI embedding model')
