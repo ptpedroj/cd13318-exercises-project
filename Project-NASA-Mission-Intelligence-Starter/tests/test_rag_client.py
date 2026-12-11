@@ -19,6 +19,7 @@ from unittest import mock
 import pytest
 
 from constants import (
+    DEFAULT_EMBEDDING_MODEL,
     DOC_MAX_LEN,
     KEY_COLLECTION_NAME,
     KEY_DOCUMENT_COUNT,
@@ -217,7 +218,7 @@ def test_initialize_returns_tuple_and_caches(monkeypatch):
     assert embedding_fn.call_count == 1
 
     # Embedding was built with the default model and no explicit api_key.
-    assert embedding_fn.call_args.kwargs[_KEY_MODEL_NAME] == embedding_pipeline.DEFAULT_EMBEDDING_MODEL
+    assert embedding_fn.call_args.kwargs[_KEY_MODEL_NAME] == DEFAULT_EMBEDDING_MODEL
     assert _KEY_API_KEY not in embedding_fn.call_args.kwargs
 
 
