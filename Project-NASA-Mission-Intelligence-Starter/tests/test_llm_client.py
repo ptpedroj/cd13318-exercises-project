@@ -84,21 +84,21 @@ def test_dotenv_missing_covers_except_branch(monkeypatch):
 def test_get_client_voc_uses_vocareum_base_url(monkeypatch):
     """If VOCAREUM_BASE_URL is set, _get_client() uses it as the base URL for the OpenAI client."""
     monkeypatch.setenv("OPENAI_API_KEY", _TEST_VOCAREUM_API_KEY)
-    client = llm_client._get_client(api_key=_TEST_VOCAREUM_API_KEY)
+    client = llm_client.get_client(api_key=_TEST_VOCAREUM_API_KEY)
     assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
 
 
 def test_get_client_sk_uses_openai_base_url(monkeypatch):
     """If OPENAI_API_KEY is set to a non-vocareum key, _get_client() uses the default OpenAI base URL."""
     monkeypatch.setenv("OPENAI_API_KEY", _OPENAI_API_KEY)
-    client = llm_client._get_client(api_key=_OPENAI_API_KEY)
+    client = llm_client.get_client(api_key=_OPENAI_API_KEY)
     assert str(client.base_url) == _OPENAI_BASE_URL
 
 
 def test_get_client_reads_env_when_key_is_none(monkeypatch):
     """If api_key is None, _get_client() reads the key from the environment."""
     monkeypatch.setenv("OPENAI_API_KEY", "voc-from-env")
-    client = llm_client._get_client(api_key=None)
+    client = llm_client.get_client(api_key=None)
     assert str(client.base_url) == llm_client.VOCAREUM_BASE_URL
 
 
@@ -107,14 +107,14 @@ def test_get_client_raises_without_any_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     
     with pytest.raises(ValueError, match="OPENAI_API_KEY is not set"):
-        llm_client._get_client(api_key=None)
+        llm_client.get_client(api_key=None)
 
 
 def test_get_client_returns_new_client_each_call(monkeypatch):
     """_get_client() builds a fresh client per call."""
     monkeypatch.setenv("OPENAI_API_KEY", _TEST_VOCAREUM_API_KEY)
-    first = llm_client._get_client(api_key=_TEST_VOCAREUM_API_KEY)
-    second = llm_client._get_client(api_key=_TEST_VOCAREUM_API_KEY)
+    first = llm_client.get_client(api_key=_TEST_VOCAREUM_API_KEY)
+    second = llm_client.get_client(api_key=_TEST_VOCAREUM_API_KEY)
     assert first is not second
 
 

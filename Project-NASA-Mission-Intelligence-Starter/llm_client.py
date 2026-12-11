@@ -16,7 +16,7 @@ except ImportError:
 VOCAREUM_BASE_URL = "https://openai.vocareum.com/v1/"
 VOCAREUM_API_KEY_PREFIX = "voc-"
 
-def _get_client(api_key=None) -> AsyncOpenAI:
+def get_client(api_key=None) -> AsyncOpenAI:
     """Reuse a shared async Vocareum/OpenAI client; key from env when not given."""
     # RAGAS collections metrics are async-only, so they need an AsyncOpenAI client.
     if api_key is None:
@@ -114,7 +114,7 @@ def generate_response(user_message: str, context: str, conversation_history: Lis
     # ~~TODO: Create OpenAI Client~~
     # ~~TODO: Send request to OpenAI~~
     async def _request():
-        client = _get_client(api_key=openai_key)
+        client = get_client(api_key=openai_key)
         return await client.chat.completions.create(
             model=model,
             messages=messages,
