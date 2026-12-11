@@ -474,7 +474,7 @@ class ChromaEmbeddingPipelineTextOnly:
         Returns:
             List of text file paths to process
         """
-        base_path = Path(base_path)
+        root = Path(base_path)
         files_to_process = []
         
         # Define directories to scan
@@ -485,7 +485,7 @@ class ChromaEmbeddingPipelineTextOnly:
         ]
         
         for data_dir in data_dirs:
-            dir_path = base_path / data_dir
+            dir_path = root / data_dir
             if dir_path.exists():
                 logger.info(f"Scanning directory: {dir_path}")
                 
@@ -523,7 +523,7 @@ class ChromaEmbeddingPipelineTextOnly:
         self,
         documents: List[Tuple[str, Dict[str, Any]]],
         file_path: Path, update_mode: str = _UPDATE_MODE_SKIP,
-        batch_size: Optional[int] = _DEFAULT_BATCH_SIZE, 
+        batch_size: int = _DEFAULT_BATCH_SIZE, 
     ) -> Dict[str, int]:
         """
         Add documents to ChromaDB collection in batches with update handling
@@ -620,7 +620,7 @@ class ChromaEmbeddingPipelineTextOnly:
         return stats
 
     
-    async def process_all_text_data(self, base_path: str, update_mode: str = _UPDATE_MODE_SKIP, batch_size: int = _DEFAULT_BATCH_SIZE) -> Dict[str, int]:
+    async def process_all_text_data(self, base_path: str, update_mode: str = _UPDATE_MODE_SKIP, batch_size: int = _DEFAULT_BATCH_SIZE) -> Dict[str, Any]:
         """
         Process all text files and add to ChromaDB
         
@@ -780,7 +780,7 @@ def main():
     parser.add_argument('--openai-key', help='OpenAI API key; default reads from environment variables')
     parser.add_argument('--chroma-dir', default='./chroma_db_openai', help='ChromaDB persist directory')
     parser.add_argument('--collection-name', default='nasa_space_missions_text', help='Collection name')
-    parser.add_argument('--embedding-model', default='text-embedding-3-small', help='OpenAI embedding model')
+    parser.add_argument('--embedding-model', default=DEFAULT_EMBEDDING_MODEL, help='OpenAI embedding model')
     parser.add_argument('--chunk-size', type=int, default=DOC_MAX_LEN, help='Text chunk size')
     parser.add_argument('--chunk-overlap', type=int, default=_DOC_OVERLAP_LEN, help='Chunk overlap size')
     parser.add_argument('--batch-size', type=int, default=_DEFAULT_BATCH_SIZE, help='Batch size for processing')
