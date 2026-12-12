@@ -24,6 +24,7 @@ from constants import (
     KEY_MISSION,
     KEY_SOURCE,
     MISSION_APOLLO_11,
+    MISSION_APOLLO_13,
     MISSION_APOLLO11,
     MISSION_APOLLO13,
     MISSION_CHALLENGER,
@@ -54,7 +55,7 @@ from embedding_pipeline import (
     _UPDATE_MODE_UPDATE,
 )
 
-_SOURCE_DOC = "doc"
+_SOURCE_DOC = "doc.txt"
 
 _STRING_HELLO_WORLD = "hello world"
 _STRING_0123456789 = "0123456789"
@@ -151,7 +152,7 @@ def test_chunk_text_long_text_robust_checks(pipeline):
 # Test generate_document_id()
 
 def test_generate_document_id_stable_and_unique(pipeline):
-    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt")
+    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}")
     meta = {_KEY_CHUNK_INDEX: 2, KEY_MISSION: MISSION_APOLLO_11, KEY_SOURCE: _SOURCE_DOC}
     doc_id = pipeline.generate_document_id(file_path, meta)
     assert doc_id == pipeline.generate_document_id(file_path, meta) # assert stability
@@ -220,7 +221,7 @@ async def test_embed_texts_respects_concurrency_limit(pipeline):
 @pytest.mark.asyncio
 async def test_add_documents_skip_mode_is_idempotent(pipeline):
     _fake_embeddings(pipeline)
-    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt")
+    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}")
     docs = _make_docs(3)
     stats1 = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
     assert (stats1[_STAT_ADDED], stats1[_STAT_UPDATED], stats1[_STAT_SKIPPED]) == (3, 0, 0)
@@ -232,7 +233,7 @@ async def test_add_documents_skip_mode_is_idempotent(pipeline):
 @pytest.mark.asyncio
 async def test_add_documents_update_mode(pipeline):
     calls = _fake_embeddings(pipeline)
-    file_path = Path(f"data/{MISSION_APOLLO13}/{_SOURCE_DOC}.txt")
+    file_path = Path(f"data/{MISSION_APOLLO13}/{_SOURCE_DOC}")
     docs = _make_docs(3)
     await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
     calls.clear()
@@ -245,7 +246,7 @@ async def test_add_documents_update_mode(pipeline):
 @pytest.mark.asyncio
 async def test_add_documents_replace_mode(pipeline):
     calls = _fake_embeddings(pipeline)
-    file_path = Path(f"data/{MISSION_CHALLENGER}/{_SOURCE_DOC}.txt")
+    file_path = Path(f"data/{MISSION_CHALLENGER}/{_SOURCE_DOC}")
     docs = _make_docs(3)
     await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
     stats = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_REPLACE)
@@ -256,6 +257,49 @@ async def test_add_documents_replace_mode(pipeline):
 @pytest.mark.asyncio
 async def test_add_documents_empty_returns_zero_stats(pipeline):
     calls = _fake_embeddings(pipeline)
-    stats = await pipeline.add_documents_to_collection([], Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt"))
+    stats = await pipeline.add_documents_to_collection([], Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}"))
     assert stats == {_STAT_ADDED: 0, _STAT_UPDATED: 0, _STAT_SKIPPED: 0}
     assert calls == []
+
+
+# Test process_all_text_data() + get_collection_info()
+
+@pytest.mark.asyncio
+async def test_process_all_text_data_aggregates_stats(pipeline, tmp_path):
+    calls = _fake_embeddings(pipeline)
+    content = _STRING_0123456789 * 250 # 2,500 chars -> exactly 3 chunks per file
+    base = tmp_path / "data" 
+    for mission_dir in (MISSION_APOLLO11, MISSION_APOLLO13, MISSION_CHALLENGER):
+        d = base / mission_dir
+        d.mkdir(parents=True)
+        (d / _SOURCE_DOC).write_text(content)
+
+    stats = await pipeline.process_all_text_data(str(base))
+
+    assert stats[_STAT_FILES_PROCESSED] == 3
+    assert stats[_STAT_DOCS_ADDED] == 9
+    assert stats[_STAT_TOTAL_CHUNKS] == 9
+    assert stats[_STAT_DOCS_UPDATED] == 0
+    assert stats[_STAT_DOCS_SKIPPED] == 0
+    assert stats[_STAT_ERRORS] == 0
+    assert len(calls) == 3 # one embedding call per file
+
+    missions = stats[_STAT_MISSIONS]
+    assert set(missions) == {MISSION_APOLLO_11, MISSION_APOLLO_13, MISSION_CHALLENGER}
+    for mission_stats in missions.values():
+        assert mission_stats[_STAT_MISSION_FILES] == 1
+        assert mission_stats[_STAT_MISSION_CHUNKS] == 3
+        assert mission_stats[_STAT_MISSION_ADDED] == 3
+        assert mission_stats[_STAT_MISSION_UPDATED] == 0
+        assert mission_stats[_STAT_MISSION_SKIPPED] == 0
+        assert pipeline.collection.count() == 9
+
+
+@pytest.mark.asyncio
+async def test_get_collection_info_counts(pipeline):
+    _fake_embeddings(pipeline)
+    info = pipeline.get_collection_info()
+    assert info[KEY_COLLECTION_NAME] == pipeline.collection_name
+    assert info[KEY_DOCUMENT_COUNT] == 0
+    await pipeline.add_documents_to_collection(_make_docs(2), Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}"))
+    assert pipeline.get_collection_info()[KEY_DOCUMENT_COUNT] == 2
