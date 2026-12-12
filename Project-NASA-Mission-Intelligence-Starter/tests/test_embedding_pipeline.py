@@ -25,6 +25,7 @@ from constants import (
     KEY_SOURCE,
     MISSION_APOLLO11,
     MISSION_APOLLO_11,
+    MISSION_CHALLENGER,
 )
 from embedding_pipeline import (
     ChromaEmbeddingPipelineTextOnly,
@@ -117,3 +118,25 @@ def test_chunk_text_long_text_robust_checks(pipeline):
     for chunk, _ in result:
         assert 0 < len(chunk) <= DOC_MAX_LEN
     assert stripped.endswith(result[-1][0]) # covers last chunk ends at EOF
+
+
+# Test generate_document_id()
+
+def test_generate_document_id_stable_and_unique(pipeline):
+    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt")
+    meta = {_KEY_CHUNK_INDEX: 2, KEY_MISSION: MISSION_APOLLO_11, KEY_SOURCE: _SOURCE_DOC}
+    doc_id = pipeline.generate_document_id(file_path, meta)
+    assert doc_id == pipeline.generate_document_id(file_path, meta) # assert stability
+    assert MISSION_APOLLO_11 in doc_id and _SOURCE_DOC in doc_id and "chunk" in doc_id
+    other_meta = dict(meta, **{_KEY_CHUNK_INDEX: 3})
+    assert pipeline.generate_document_id(file_path, other_meta) != doc_id
+
+    assert MISSION_CHALLENGER in pipeline.generate_document_id(
+        file_path, 
+        {
+            _KEY_CHUNK_INDEX: 0,
+            KEY_MISSION: MISSION_CHALLENGER,
+            KEY_SOURCE: "s"
+        }
+    )
+    assert MISSION_APOLLO_11 in pipeline.generate_document_id(file_path, {_KEY_CHUNK_INDEX: 0})
