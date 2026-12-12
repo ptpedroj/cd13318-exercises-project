@@ -1,0 +1,119 @@
+""" Unit tests for embedding_pipeline.py - fully offline (no network, no budget)
+    + some integration testing with ChromaDB
+
+# Strategy:
+- Each test builds a pipeline against a throwaway ChromaDB in tmp_path with a
+  dummy API key (Chroma is real but isolated; the key is never used).
+- All embedding API calls are swappedfor a deterministic fake, so no
+  Vocareum / OpenAI requests are ever made.
+- Chunking tests use digits-only text so sentence-boundary adjustment never
+  kicks in and chunk offsets are exactly predictable.
+- Async tests use @pytest.mark.asyncio (pytest-asyncio is installed).
+"""
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from constants import (
+    DOC_MAX_LEN,
+    KEY_COLLECTION_NAME,
+    KEY_DOCUMENT_COUNT,
+    KEY_MISSION,
+    KEY_SOURCE,
+    MISSION_APOLLO11,
+    MISSION_APOLLO_11,
+)
+from embedding_pipeline import (
+    ChromaEmbeddingPipelineTextOnly,
+    _DEFAULT_BATCH_SIZE,
+    _DOC_OVERLAP_LEN,
+    _EMBED_CONCURRENCY,
+    _KEY_CHUNK_INDEX,
+    _STAT_ADDED,
+    _STAT_DOCS_ADDED,
+    _STAT_DOCS_SKIPPED,
+    _STAT_DOCS_UPDATED,
+    _STAT_ERRORS,
+    _STAT_FILES_PROCESSED,
+    _STAT_MISSION_ADDED,
+    _STAT_MISSION_CHUNKS,
+    _STAT_MISSION_FILES,
+    _STAT_MISSION_SKIPPED,
+    _STAT_MISSION_UPDATED,
+    _STAT_MISSIONS,
+    _STAT_SKIPPED,
+    _STAT_TOTAL_CHUNKS,
+    _STAT_UPDATED,
+    _UPDATE_MODE_REPLACE,
+    _UPDATE_MODE_SKIP,
+    _UPDATE_MODE_UPDATE,
+)
+
+_SOURCE_DOC = "doc"
+
+_STRING_HELLO_WORLD = "hello world"
+_STRING_0123456789 = "0123456789"
+
+
+# Helpers
+
+@pytest.fixture
+def pipeline(tmp_path, monkeypatch):
+    """Pipeline on a throwaway ChromaDB; dummy key (never used for requests)."""
+    monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")
+    return ChromaEmbeddingPipelineTextOnly(
+        openai_api_key="voc-test-key",
+        chroma_persist_directory=str(tmp_path / "chroma"),
+        collection_name="test_collection",
+    )
+
+
+# Test chunk_text
+
+def test_chunk_text_empty_returns_empty_list(pipeline):
+    assert pipeline.chunk_text("   ", {}) == []
+
+
+def test_chunk_text_short_text_single_chunk(pipeline):
+    result = pipeline.chunk_text(_STRING_HELLO_WORLD, {KEY_MISSION: MISSION_APOLLO_11})
+    assert len(result) == 1
+    text, meta = result[0]
+    assert text == _STRING_HELLO_WORLD
+    assert meta[_KEY_CHUNK_INDEX] == 0
+    assert meta[KEY_MISSION] == MISSION_APOLLO_11
+
+
+def test_chunk_text_exact_chunk_size_is_one_chunk(pipeline):
+    text = _STRING_0123456789 * (DOC_MAX_LEN // 10) # exactly DOC_MAX_LEN chars
+    result = pipeline.chunk_text(text, {})
+    assert len(result) == 1
+    assert len(result[0][0]) == DOC_MAX_LEN
+
+
+def test_chunk_text_overlap_and_chunk_indices(pipeline):
+    text = _STRING_0123456789 * 250 # 2500 chars, no separators -> pure stride
+    stride = DOC_MAX_LEN - _DOC_OVERLAP_LEN
+    result = pipeline.chunk_text(text, {})
+    chunks = [c[0] for c in result]
+    assert [m[_KEY_CHUNK_INDEX] for _, m in result] == [0, 1, 2]
+    assert chunks[0] == text[:DOC_MAX_LEN]
+    assert chunks[1] == text[stride:stride + DOC_MAX_LEN]
+    assert chunks[2] == text[2 * stride:]
+
+    # next chunk begins with DOC_OVERLAP_LEN chars before the previous ends
+    # that is, the _DOC_OVERLAP_LEN end of one chunk is the start of the next one
+    assert chunks[1][:_DOC_OVERLAP_LEN] == chunks[0][-_DOC_OVERLAP_LEN:]
+
+
+def test_chunk_text_long_text_robust_checks(pipeline):
+    text = " ".join(f"Sentence {i} about the mission." for i in range(120))
+    stripped = text.strip()
+    result = pipeline.chunk_text(text, {})
+    assert len(result) > 1
+    assert [m[_KEY_CHUNK_INDEX] for _, m in result] == list(range(len(result)))
+    for chunk, _ in result:
+        assert 0 < len(chunk) <= DOC_MAX_LEN
+    assert stripped.endswith(result[-1][0]) # covers last chunk ends at EOF
