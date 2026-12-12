@@ -31,6 +31,12 @@ from constants import (
     KEY_DOCUMENTS,
     KEY_MISSION,
     KEY_SOURCE,
+    MISSION_APOLLO11,
+    MISSION_APOLLO13,
+    MISSION_APOLLO_11,
+    MISSION_APOLLO_13,
+    MISSION_CHALLENGER,
+    MISSION_UNKNOWN,
 )
 from llm_client import get_client
 
@@ -406,14 +412,14 @@ class ChromaEmbeddingPipelineTextOnly:
     def extract_mission_from_path(self, file_path: Path) -> str:
         """Extract mission name from file path"""
         path_str = str(file_path).lower()
-        if 'apollo11' in path_str or 'apollo_11' in path_str:
-            return 'apollo_11'
-        elif 'apollo13' in path_str or 'apollo_13' in path_str:
-            return 'apollo_13'
-        elif 'challenger' in path_str:
-            return 'challenger'
+        if MISSION_APOLLO11 in path_str or MISSION_APOLLO_11 in path_str:
+            return MISSION_APOLLO_11
+        elif MISSION_APOLLO13 in path_str or MISSION_APOLLO_13 in path_str:
+            return MISSION_APOLLO_13
+        elif MISSION_CHALLENGER in path_str:
+            return MISSION_CHALLENGER
         else:
-            return 'unknown'
+            return MISSION_UNKNOWN
 
 
     def extract_data_type_from_path(self, file_path: Path) -> str:
