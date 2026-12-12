@@ -72,6 +72,25 @@ def pipeline(tmp_path, monkeypatch):
     )
 
 
+def _fake_embeddings(pipeline):
+    """Swap the embedding API call for a deterministic offline fake.
+
+    Returns the list of recorded calls; each entry is (model, [texts]).
+    Embedding vector for a text is [len(text)] so order is assertable.
+    """
+    calls = []
+
+    async def fake_create(*, model, input, **kwargs):
+        calls.append((model, list(input)))
+        return SimpleNamespace(
+            data=[SimpleNamespace(embedding=[float(len(t))]) for t in input]
+        )
+
+    pipeline.client.embeddings.create = fake_create
+
+    return calls
+
+
 # Test chunk_text
 
 def test_chunk_text_empty_returns_empty_list(pipeline):
@@ -140,3 +159,48 @@ def test_generate_document_id_stable_and_unique(pipeline):
         }
     )
     assert MISSION_APOLLO_11 in pipeline.generate_document_id(file_path, {_KEY_CHUNK_INDEX: 0})
+
+
+# Test embed_texts() - async core
+
+@pytest.mark.asyncio
+async def test_embed_texts_empty_list(pipeline):
+    calls = _fake_embeddings(pipeline)
+    assert await pipeline.embed_texts([]) == []
+    assert calls == [] # no API calls at all?
+
+
+@pytest.mark.asyncio
+async def test_embed_texts_batches_preserve_order(pipeline):
+    calls = _fake_embeddings(pipeline)
+    result = await pipeline.embed_texts(["a", "bb", "ccc", "dddd"], batch_size=2)
+    assert [c[1] for c in calls] == [["a", "bb"], ["ccc", "dddd"]]
+    assert {c[0] for c in calls} == {pipeline.embedding_model}
+    assert result == [[1.0], [2.0], [3.0], [4.0]] # order matches input
+
+
+@pytest.mark.asyncio
+async def test_embed_texts_default_batch_size(pipeline):
+    calls = _fake_embeddings(pipeline)
+    await pipeline.embed_texts([f"t{i}" for i in range(_DEFAULT_BATCH_SIZE + 5)])
+    assert [len(c[1]) for c in calls] == [_DEFAULT_BATCH_SIZE, 5]
+
+
+@pytest.mark.asyncio
+async def test_embed_texts_respects_concurrency_limit(pipeline):
+    active = 0
+    peak = 0
+
+    async def _slow_create(*, model, input, **kwargs):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.05)
+        active -= 1
+        return SimpleNamespace(data=[SimpleNamespace(embedding=[0.0]) for _ in input])
+
+    pipeline.client.embeddings.create = _slow_create
+    result = await pipeline.embed_texts([f"{i}" for i in range(8)], batch_size=1)
+    assert len(result) == 8
+    assert peak <= _EMBED_CONCURRENCY # semaphore caps in-flight requests
+    assert peak >= 2                  # batches genuinely overlapped 
