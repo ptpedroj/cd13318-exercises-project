@@ -23,8 +23,9 @@ from constants import (
     KEY_DOCUMENT_COUNT,
     KEY_MISSION,
     KEY_SOURCE,
-    MISSION_APOLLO11,
     MISSION_APOLLO_11,
+    MISSION_APOLLO11,
+    MISSION_APOLLO13,
     MISSION_CHALLENGER,
 )
 from embedding_pipeline import (
@@ -89,6 +90,14 @@ def _fake_embeddings(pipeline):
     pipeline.client.embeddings.create = fake_create
 
     return calls
+
+
+def _make_docs(n=3):
+    """Deterministic (text, metadata) pairs with unique chunk indices."""
+    return [
+        (f"chunk number {i} of the document", {_KEY_CHUNK_INDEX: i, KEY_MISSION: MISSION_APOLLO11, KEY_SOURCE: _SOURCE_DOC},)
+        for i in range(n)
+    ]
 
 
 # Test chunk_text
@@ -204,3 +213,49 @@ async def test_embed_texts_respects_concurrency_limit(pipeline):
     assert len(result) == 8
     assert peak <= _EMBED_CONCURRENCY # semaphore caps in-flight requests
     assert peak >= 2                  # batches genuinely overlapped 
+
+
+# Test add_documents_to_collection() - real Chroma, fake embeddings
+
+@pytest.mark.asyncio
+async def test_add_documents_skip_mode_is_idempotent(pipeline):
+    _fake_embeddings(pipeline)
+    file_path = Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt")
+    docs = _make_docs(3)
+    stats1 = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
+    assert (stats1[_STAT_ADDED], stats1[_STAT_UPDATED], stats1[_STAT_SKIPPED]) == (3, 0, 0)
+    stats2 = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
+    assert (stats2[_STAT_ADDED], stats2[_STAT_UPDATED], stats2[_STAT_SKIPPED]) == (0, 0, 3)
+    assert pipeline.collection.count() == 3
+
+
+@pytest.mark.asyncio
+async def test_add_documents_update_mode(pipeline):
+    calls = _fake_embeddings(pipeline)
+    file_path = Path(f"data/{MISSION_APOLLO13}/{_SOURCE_DOC}.txt")
+    docs = _make_docs(3)
+    await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
+    calls.clear()
+    stats = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_UPDATE)
+    assert (stats[_STAT_ADDED], stats[_STAT_UPDATED], stats[_STAT_SKIPPED]) == (0, 3, 0)
+    assert [len(c[1]) for c in calls] == [3] # updated set embedded in one batch
+    assert pipeline.collection.count() == 3
+
+
+@pytest.mark.asyncio
+async def test_add_documents_replace_mode(pipeline):
+    calls = _fake_embeddings(pipeline)
+    file_path = Path(f"data/{MISSION_CHALLENGER}/{_SOURCE_DOC}.txt")
+    docs = _make_docs(3)
+    await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
+    stats = await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_REPLACE)
+    assert (stats[_STAT_ADDED], stats[_STAT_UPDATED], stats[_STAT_SKIPPED]) == (3, 0, 0)
+    assert pipeline.collection.count() == 3 # deleted, then re-added
+
+
+@pytest.mark.asyncio
+async def test_add_documents_empty_returns_zero_stats(pipeline):
+    calls = _fake_embeddings(pipeline)
+    stats = await pipeline.add_documents_to_collection([], Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}.txt"))
+    assert stats == {_STAT_ADDED: 0, _STAT_UPDATED: 0, _STAT_SKIPPED: 0}
+    assert calls == []
