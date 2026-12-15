@@ -436,3 +436,9 @@ debug.ipynb
 
 # Generated cost-vs-quality charts
 **/outputs/cost_vs_quality_*.png
+
+
+# =====
+# User defined
+# =====
+**/smoke_data/
