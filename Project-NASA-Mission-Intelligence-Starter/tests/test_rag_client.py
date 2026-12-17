@@ -243,6 +243,13 @@ def test_retrieve_no_filter_passes_none_where():
     assert coll.query.call_args.kwargs[_KEY_QUERY_TEXTS] == [query_text]
 
 
+def test_retrieve_passes_n_results_through():
+    """n_results is forwarded to collection.query() unchanged."""
+    coll = _fake_collection()
+    rag_client.retrieve_documents(coll, 'q', n_results=7)
+    assert coll.query.call_args.kwargs[_KEY_N_RESULTS] == 7
+
+
 def test_retrieve_all_filter_is_ignored():
     """mission_filter 'all' sentinel is matched case-insensitively / 'no filter' -> where=None."""
     for value in ("all", "ALL", "All"):

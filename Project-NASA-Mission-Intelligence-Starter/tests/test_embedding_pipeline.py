@@ -246,7 +246,7 @@ async def test_add_documents_update_mode(pipeline):
 
 @pytest.mark.asyncio
 async def test_add_documents_replace_mode(pipeline):
-    calls = _fake_embeddings(pipeline)
+    _fake_embeddings(pipeline) # just need the call to install the fake; no assignment needed
     file_path = Path(f"data/{MISSION_CHALLENGER}/{_SOURCE_DOC}")
     docs = _make_docs(3)
     await pipeline.add_documents_to_collection(docs, file_path, _UPDATE_MODE_SKIP)
@@ -269,7 +269,7 @@ async def test_add_documents_empty_returns_zero_stats(pipeline):
 async def test_process_all_text_data_aggregates_stats(pipeline, tmp_path):
     calls = _fake_embeddings(pipeline)
     content = _STRING_0123456789 * 250 # 2,500 chars -> exactly 3 chunks per file
-    base = tmp_path / "data" 
+    base = tmp_path / "data"
     for mission_dir in (MISSION_APOLLO11, MISSION_APOLLO13, MISSION_CHALLENGER):
         d = base / mission_dir
         d.mkdir(parents=True)

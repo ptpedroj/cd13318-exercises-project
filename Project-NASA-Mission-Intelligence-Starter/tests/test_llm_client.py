@@ -123,6 +123,12 @@ def test_get_client_raises_without_any_key(monkeypatch):
         llm_client.get_client(api_key=None)
 
 
+def test_get_client_raises_on_explicit_empty_key():
+    """An explicit empty-string key also raises, without touching the env."""
+    with pytest.raises(ValueError, match="OPENAI_API_KEY is not set"):
+        llm_client.get_client(api_key="")
+
+
 def test_get_client_returns_new_client_each_call(monkeypatch):
     """_get_client() builds a fresh client per call."""
     monkeypatch.setenv("OPENAI_API_KEY", _TEST_VOCAREUM_API_KEY)
@@ -303,5 +309,3 @@ def test_generate_response_content_is_none_returns_error():
         out = llm_client.generate_response("hi", "", [], openai_key=_TEST_VOCAREUM_API_KEY)
 
     assert out == _ERROR_NO_RESPONSE
-
-
