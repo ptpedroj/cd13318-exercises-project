@@ -57,6 +57,7 @@ from embedding_pipeline import (
 
 _SOURCE_DOC = "doc.txt"
 
+_STRING_BADMARKER = "BADMARKER"
 _STRING_HELLO_WORLD = "hello world"
 _STRING_0123456789 = "0123456789"
 
@@ -303,3 +304,41 @@ async def test_get_collection_info_counts(pipeline):
     assert info[KEY_DOCUMENT_COUNT] == 0
     await pipeline.add_documents_to_collection(_make_docs(2), Path(f"data/{MISSION_APOLLO11}/{_SOURCE_DOC}"))
     assert pipeline.get_collection_info()[KEY_DOCUMENT_COUNT] == 2
+
+
+# Edge cases (empty files, network errors, invalid inputs)
+
+def test_process_text_file_empty_file_returns_empty(pipeline, tmp_path):
+    empty_file = tmp_path / "empty.txt"
+    empty_file.write_text("   \n  ")
+    assert pipeline.process_text_file(empty_file) == []
+
+
+def test_process_text_file_missing_file_returns_empty(pipeline):
+    assert pipeline.process_text_file(Path("data/does_not_exist.txt")) == []
+
+
+@pytest.mark.asyncio
+async def test_process_all_text_data_api_error_counted_and_others_continue(pipeline, tmp_path):
+    async def flaky_create(*, model, input, **kwargs):
+        if any(t.startswith(_STRING_BADMARKER) for t in input):
+            raise RuntimeError("simulated API failure")
+
+        return SimpleNamespace(data=[SimpleNamespace(embedding=[float(len(t))]) for t in input])
+
+    pipeline.client.embeddings.create = flaky_create
+
+    base = tmp_path / "data"
+    for mission_dir in (MISSION_APOLLO11, MISSION_APOLLO13, MISSION_CHALLENGER):
+        (base / mission_dir).mkdir(parents=True)
+
+    (base / MISSION_APOLLO11 / _SOURCE_DOC).write_text(_STRING_0123456789 * 250) # healthy, 3 chunks
+    (base / MISSION_APOLLO13 / _SOURCE_DOC).write_text(f"{_STRING_BADMARKER} {'x' * 2492}") # triggers the failure
+    (base / MISSION_CHALLENGER / _SOURCE_DOC).write_text(_STRING_0123456789 * 250) # healthy, 3 chunks
+
+    stats = await pipeline.process_all_text_data(str(base))
+
+    assert stats[_STAT_ERRORS] == 1 # failed file counted
+    assert stats[_STAT_FILES_PROCESSED] == 2 # the run did not abort
+    assert stats[_STAT_DOCS_ADDED] == 6 # 3 + 3 from the healthy files
+    assert set(stats[_STAT_MISSIONS]) == {MISSION_APOLLO_11, MISSION_CHALLENGER} # no Apollo 13 entry
