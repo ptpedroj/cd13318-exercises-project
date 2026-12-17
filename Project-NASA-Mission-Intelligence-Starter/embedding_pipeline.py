@@ -714,7 +714,7 @@ class ChromaEmbeddingPipelineTextOnly:
         return info
 
     
-    def query_collection(self, query_text: str, n_results: int = 5) -> Dict[str, Any]:
+    async def query_collection(self, query_text: str, n_results: int = 5) -> Dict[str, Any]:
         """
         Query the collection for testing
         
@@ -726,7 +726,8 @@ class ChromaEmbeddingPipelineTextOnly:
             Query results
         """
         # ~~TODO: Perform test query and return results~~
-        query_embedding = self.get_embedding(query_text)
+        # Embed inline: awaiting here lets the query share the caller's event loop.
+        query_embedding = (await self.embed_texts([query_text]))[0]
         results = self.collection.query(
             query_embeddings=[query_embedding],
             n_results=n_results,
@@ -779,7 +780,7 @@ class ChromaEmbeddingPipelineTextOnly:
             logger.error(f"Error getting collection stats: {e}")
             return {'error': str(e)}
 
-def main():
+async def main():
     """Main function"""
     parser = argparse.ArgumentParser(description='ChromaDB Embedding Pipeline for NASA Data')
     parser.add_argument('--data-path', default='.', help='Path to data directories')
@@ -827,10 +828,12 @@ def main():
     logger.info(f"Starting text data processing with update mode: {args.update_mode}")
     start_time = time.time()
     
-    stats = asyncio.run(
-        pipeline.process_all_text_data(args.data_path, update_mode=args.update_mode, batch_size=args.batch_size)
+    stats = await pipeline.process_all_text_data(
+        args.data_path, 
+        update_mode=args.update_mode, 
+        batch_size=args.batch_size
     )
-
+    
     end_time = time.time()
     processing_time = end_time - start_time
     
@@ -860,7 +863,7 @@ def main():
     # Test query if provided
     if args.test_query:
         logger.info(f"\nTesting query: '{args.test_query}'")
-        results = pipeline.query_collection(args.test_query)
+        results = await pipeline.query_collection(args.test_query)
         if results and KEY_DOCUMENTS in results:
             logger.info(f"Found {len(results[KEY_DOCUMENTS][0])} results:")
             for i, doc in enumerate(results[KEY_DOCUMENTS][0][:3]):  # Show top 3
@@ -870,4 +873,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
